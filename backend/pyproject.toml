@@ -1,0 +1,25 @@
+[project]
+name = "trade-statement-visualizer-backend"
+version = "0.1.0"
+description = "Local backend for visualizing broker trade statements."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "akshare>=1.18.60",
+    "alembic>=1.17.2",
+    "fastapi[standard]>=0.121.0",
+    "pydantic-settings>=2.12.0",
+    "python-multipart>=0.0.20",
+    "sqlalchemy>=2.0.44",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.0",
+    "pytest-cov>=7.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"

@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Python environments
+.venv/
+backend/.venv/
+.uv-cache/
+backend/.uv-cache/
+
+# Local application data and private imports
+backend/data/
+*.sqlite
+*.sqlite3
+*.db
+*.xls
+*.xlsx
+*.csv
+需求.txt
+
+# Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
