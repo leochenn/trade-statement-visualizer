@@ -99,7 +99,7 @@ def normalize_record(record: dict[str, str]) -> NormalizedTradeRecord:
 
 def build_unique_key(record: dict[str, str]) -> str:
     trade_id = record.get(FIELD_TRADE_ID, "").strip()
-    if trade_id:
+    if is_reliable_trade_id(trade_id):
         return f"trade_id:{trade_id}"
 
     parts = [
@@ -113,6 +113,11 @@ def build_unique_key(record: dict[str, str]) -> str:
         record.get(FIELD_CASH_AMOUNT, ""),
     ]
     return "fallback:" + "|".join(part.strip() for part in parts)
+
+
+def is_reliable_trade_id(trade_id: str) -> bool:
+    normalized = trade_id.strip()
+    return normalized.isdigit() and normalized != "0"
 
 
 def require_text(record: dict[str, str], field: str) -> str:

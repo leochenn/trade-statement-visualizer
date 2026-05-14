@@ -44,7 +44,16 @@ def test_trade_helpers_recognize_buy_and_sell_only() -> None:
 def test_build_unique_key_prefers_trade_id() -> None:
     record = _record()
 
-    assert build_unique_key(record) == "trade_id:T001"
+    assert build_unique_key(record) == "trade_id:0101000014464460"
+
+
+def test_build_unique_key_uses_fallback_for_non_numeric_trade_id() -> None:
+    record = _record()
+    record[FIELD_TRADE_ID] = "成本调整"
+
+    assert build_unique_key(record) == (
+        "fallback:20240306|10:00:14|0272572042|002807|买入|3.920|1000|-3920.39"
+    )
 
 
 def test_build_unique_key_falls_back_to_stable_record_parts() -> None:
@@ -60,7 +69,7 @@ def test_normalize_record_parses_decimal_fields_and_fees() -> None:
     normalized = normalize_record(_record())
 
     assert normalized.source_line == 2
-    assert normalized.unique_key == "trade_id:T001"
+    assert normalized.unique_key == "trade_id:0101000014464460"
     assert normalized.side == SIDE_BUY
     assert normalized.security_code == "002807"
     assert normalized.trade_price == Decimal("3.920")
@@ -95,5 +104,5 @@ def _record() -> dict[str, str]:
         FIELD_STAMP_TAX: "0.00",
         FIELD_TRANSFER_FEE: "0.00",
         FIELD_OTHER_FEE: "0.00",
-        FIELD_TRADE_ID: "T001",
+        FIELD_TRADE_ID: "0101000014464460",
     }
