@@ -1,19 +1,24 @@
-import type { SecurityItem, TradeGroupSummary } from '../types'
+import type { SecurityChartResponse, SecurityItem, TradeGroupSummary } from '../types'
+import { KLineChart } from './KLineChart'
 
 type TradeGroupsProps = {
   security: SecurityItem | null
+  chart: SecurityChartResponse | null
   groups: TradeGroupSummary[]
   loading: boolean
   error: string | null
   onOpenDetail: (group: TradeGroupSummary) => void
+  onRetryQuotes: () => void
 }
 
 export function TradeGroups({
   security,
+  chart,
   groups,
   loading,
   error,
   onOpenDetail,
+  onRetryQuotes,
 }: TradeGroupsProps) {
   if (!security) {
     return (
@@ -40,12 +45,38 @@ export function TradeGroups({
         <div className="summary-grid">
           <span>买入 {security.buy_count}</span>
           <span>卖出 {security.sell_count}</span>
-          <span>行情 {security.quote_status}</span>
+          <span>行情 {quoteStatusText(security.quote_status)}</span>
         </div>
       </div>
 
-      {loading ? <div className="empty-state slim">正在加载交易分组...</div> : null}
+      {loading ? <div className="empty-state slim">正在加载行情和交易分组...</div> : null}
       {error ? <div className="error-banner">{error}</div> : null}
+      {chart?.quote_status === 'failed' ? (
+        <div className="quote-banner failed">
+          <span>{chart.quote_error ?? '行情获取失败'}</span>
+          <button type="button" onClick={onRetryQuotes}>
+            重试行情
+          </button>
+        </div>
+      ) : null}
+      {chart?.quote_status === 'partial' ? (
+        <div className="quote-banner partial">
+          <span>{chart.quote_error ?? '行情只加载了部分缓存'}</span>
+          <button type="button" onClick={onRetryQuotes}>
+            重试补齐
+          </button>
+        </div>
+      ) : null}
+
+      {chart && chart.quotes.length > 0 ? (
+        <KLineChart quotes={chart.quotes} markers={chart.markers} onOpenDetail={onOpenDetail} />
+      ) : null}
+      {chart && chart.quotes.length === 0 && !loading ? (
+        <div className="empty-state slim">
+          <p className="eyebrow">暂无 K 线</p>
+          <p>仍可在下方查看按日期聚合的交易记录。</p>
+        </div>
+      ) : null}
 
       <div className="group-list">
         {groups.map((group) => (
@@ -78,4 +109,14 @@ export function TradeGroups({
       </div>
     </section>
   )
+}
+
+function quoteStatusText(status: string) {
+  const labels: Record<string, string> = {
+    not_loaded: '未加载',
+    cached: '已缓存',
+    partial: '部分缓存',
+    failed: '失败',
+  }
+  return labels[status] ?? status
 }

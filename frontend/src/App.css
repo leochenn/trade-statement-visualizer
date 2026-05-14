@@ -7,6 +7,8 @@
   --panel: rgba(255, 252, 245, 0.82);
   --buy: #0d8f6f;
   --sell: #b8462e;
+  --candle-up: #b8462e;
+  --candle-down: #0d8f6f;
   --gold: #b98624;
   --shadow: 0 24px 70px rgba(54, 42, 22, 0.18);
 }
@@ -147,6 +149,37 @@ h2 {
   color: #7a281a;
 }
 
+.quote-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 18px 18px 0;
+  padding: 14px 16px;
+  border-radius: 18px;
+}
+
+.quote-banner.failed {
+  border: 1px solid rgba(184, 70, 46, 0.35);
+  background: rgba(184, 70, 46, 0.1);
+  color: #7a281a;
+}
+
+.quote-banner.partial {
+  border: 1px solid rgba(185, 134, 36, 0.35);
+  background: rgba(185, 134, 36, 0.12);
+  color: #7a551a;
+}
+
+.quote-banner button {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.58);
+  color: inherit;
+}
+
 .workspace {
   display: grid;
   grid-template-columns: 390px minmax(0, 1fr);
@@ -255,6 +288,106 @@ h2 {
 
 .summary-grid.compact {
   margin: 18px 0;
+}
+
+.kline-card {
+  margin: 18px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.74), rgba(248, 236, 211, 0.38)),
+    rgba(255, 255, 255, 0.58);
+}
+
+.kline-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  color: var(--muted);
+}
+
+.kline-title strong {
+  color: var(--ink);
+}
+
+.kline-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.axis-line,
+.grid-line {
+  stroke: rgba(24, 33, 31, 0.16);
+  stroke-width: 1;
+}
+
+.grid-line {
+  stroke-dasharray: 5 8;
+}
+
+.axis-label {
+  fill: var(--muted);
+  font-family: 'Trebuchet MS', sans-serif;
+  font-size: 12px;
+}
+
+.date-label:last-child {
+  text-anchor: end;
+}
+
+.candle line {
+  stroke-width: 1.5;
+}
+
+.candle rect {
+  stroke-width: 1.5;
+}
+
+.candle.up line,
+.candle.up rect {
+  stroke: var(--candle-up);
+}
+
+.candle.up rect {
+  fill: rgba(184, 70, 46, 0.18);
+}
+
+.candle.down line,
+.candle.down rect {
+  stroke: var(--candle-down);
+}
+
+.candle.down rect {
+  fill: rgba(13, 143, 111, 0.18);
+}
+
+.trade-marker {
+  cursor: pointer;
+  outline: none;
+}
+
+.trade-marker polygon {
+  stroke: #fffaf0;
+  stroke-width: 2;
+}
+
+.trade-marker text {
+  fill: var(--ink);
+  font-family: 'Trebuchet MS', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.trade-marker.buy polygon {
+  fill: var(--buy);
+}
+
+.trade-marker.sell polygon {
+  fill: var(--sell);
 }
 
 .group-list {

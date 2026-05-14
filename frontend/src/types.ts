@@ -54,6 +54,24 @@ export type TradeGroupDetail = {
   trades: TradeDetail[]
 }
 
+export type DailyQuoteItem = {
+  date: string
+  open: string
+  high: string
+  low: string
+  close: string
+  volume: string | null
+  amount: string | null
+}
+
+export type SecurityChartResponse = {
+  security: SecurityItem
+  quote_status: string
+  quote_error: string | null
+  quotes: DailyQuoteItem[]
+  markers: TradeGroupSummary[]
+}
+
 export type SecurityFilters = {
   query: string
   type: '' | SecurityType

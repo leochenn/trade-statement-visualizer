@@ -1,6 +1,7 @@
 import type {
   ImportResponse,
   SecurityFilters,
+  SecurityChartResponse,
   SecurityItem,
   TradeGroupDetail,
   TradeGroupSummary,
@@ -37,12 +38,24 @@ export async function listTradeGroups(code: string): Promise<TradeGroupSummary[]
   return request<TradeGroupSummary[]>(`/securities/${code}/trade-groups`)
 }
 
+export async function getSecurityChart(code: string): Promise<SecurityChartResponse> {
+  return request<SecurityChartResponse>(`/securities/${encodeURIComponent(code)}/chart`)
+}
+
+export async function retrySecurityQuotes(code: string): Promise<SecurityChartResponse> {
+  return request<SecurityChartResponse>(`/securities/${encodeURIComponent(code)}/quotes/retry`, {
+    method: 'POST',
+  })
+}
+
 export async function getTradeGroupDetail(
   code: string,
   date: string,
   side: string,
 ): Promise<TradeGroupDetail> {
-  return request<TradeGroupDetail>(`/securities/${code}/trade-groups/${date}/${side}`)
+  return request<TradeGroupDetail>(
+    `/securities/${encodeURIComponent(code)}/trade-groups/${date}/${side}`,
+  )
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

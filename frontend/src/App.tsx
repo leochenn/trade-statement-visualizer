@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
-import { getTradeGroupDetail, listSecurities, listTradeGroups } from './api/client'
+import {
+  getSecurityChart,
+  getTradeGroupDetail,
+  listSecurities,
+  retrySecurityQuotes,
+} from './api/client'
 import { ImportPanel } from './components/ImportPanel'
 import { SecurityList } from './components/SecurityList'
 import { TradeDetailDialog } from './components/TradeDetailDialog'
@@ -7,6 +12,7 @@ import { TradeGroups } from './components/TradeGroups'
 import type {
   ImportResponse,
   SecurityFilters,
+  SecurityChartResponse,
   SecurityItem,
   TradeGroupDetail,
   TradeGroupSummary,
@@ -25,6 +31,7 @@ function App() {
   const [securities, setSecurities] = useState<SecurityItem[]>([])
   const [selectedSecurity, setSelectedSecurity] = useState<SecurityItem | null>(null)
   const [groups, setGroups] = useState<TradeGroupSummary[]>([])
+  const [chart, setChart] = useState<SecurityChartResponse | null>(null)
   const [detail, setDetail] = useState<TradeGroupDetail | null>(null)
   const [importResult, setImportResult] = useState<ImportResponse | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
@@ -77,12 +84,36 @@ function App() {
   async function handleSelectSecurity(security: SecurityItem) {
     setSelectedSecurity(security)
     setGroups([])
+    setChart(null)
     setGroupsLoading(true)
     setGroupsError(null)
     try {
-      setGroups(await listTradeGroups(security.code))
+      const response = await getSecurityChart(security.code)
+      setSelectedSecurity(response.security)
+      setGroups(response.markers)
+      setChart(response)
     } catch (caught) {
-      setGroupsError(caught instanceof Error ? caught.message : '交易分组加载失败')
+      setGroupsError(caught instanceof Error ? caught.message : '行情和交易分组加载失败')
+    } finally {
+      setGroupsLoading(false)
+    }
+  }
+
+  async function handleRetryQuotes() {
+    if (!selectedSecurity) {
+      return
+    }
+
+    setGroupsLoading(true)
+    setGroupsError(null)
+    try {
+      const response = await retrySecurityQuotes(selectedSecurity.code)
+      setSelectedSecurity(response.security)
+      setGroups(response.markers)
+      setChart(response)
+      setReloadToken((value) => value + 1)
+    } catch (caught) {
+      setGroupsError(caught instanceof Error ? caught.message : '行情重试失败')
     } finally {
       setGroupsLoading(false)
     }
@@ -123,10 +154,12 @@ function App() {
         />
         <TradeGroups
           security={selectedSecurity}
+          chart={chart}
           groups={groups}
           loading={groupsLoading}
           error={groupsError}
           onOpenDetail={handleOpenDetail}
+          onRetryQuotes={handleRetryQuotes}
         />
       </section>
 
