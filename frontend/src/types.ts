@@ -1,0 +1,62 @@
+export type SecurityType = 'stock' | 'etf' | 'convertible_bond'
+export type TradeSide = 'buy' | 'sell'
+
+export type ImportResponse = {
+  batch_id: number
+  file_name: string
+  total_rows: number
+  inserted_rows: number
+  skipped_rows: number
+  trade_rows: number
+  recognized_symbols: number
+  unrecognized_rows: number
+}
+
+export type SecurityItem = {
+  code: string
+  name: string
+  type: SecurityType
+  first_trade_date: string
+  last_trade_date: string
+  buy_count: number
+  sell_count: number
+  quote_status: string
+  quote_error: string | null
+  quote_fetched_until: string | null
+}
+
+export type TradeGroupSummary = {
+  date: string
+  side: TradeSide
+  count: number
+  quantity: string
+  amount: string
+  cash_amount: string
+  fees_total: string
+}
+
+export type TradeDetail = {
+  trade_time: string
+  price: string
+  quantity: string
+  amount: string
+  cash_amount: string
+  commission: string
+  stamp_tax: string
+  transfer_fee: string
+  other_fee: string
+  trade_id: string | null
+}
+
+export type TradeGroupDetail = {
+  security: SecurityItem
+  summary: TradeGroupSummary
+  trades: TradeDetail[]
+}
+
+export type SecurityFilters = {
+  query: string
+  type: '' | SecurityType
+  sort: 'last_trade_date' | 'trade_count' | 'code' | 'name' | 'type'
+  order: 'asc' | 'desc'
+}

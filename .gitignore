@@ -12,6 +12,9 @@ htmlcov/
 backend/.venv/
 .uv-cache/
 backend/.uv-cache/
+.npm-cache/
+.dev/
+*.log
 
 # Local application data and private imports
 backend/data/

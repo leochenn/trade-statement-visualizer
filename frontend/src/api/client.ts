@@ -1,0 +1,63 @@
+import type {
+  ImportResponse,
+  SecurityFilters,
+  SecurityItem,
+  TradeGroupDetail,
+  TradeGroupSummary,
+} from '../types'
+
+const API_BASE = import.meta.env.VITE_API_BASE ?? '/api'
+
+export async function importStatement(file: File): Promise<ImportResponse> {
+  const formData = new FormData()
+  formData.append('file', file)
+
+  return request<ImportResponse>('/imports', {
+    method: 'POST',
+    body: formData,
+  })
+}
+
+export async function listSecurities(filters: SecurityFilters): Promise<SecurityItem[]> {
+  const params = new URLSearchParams()
+  if (filters.query.trim()) {
+    params.set('query', filters.query.trim())
+  }
+  if (filters.type) {
+    params.set('type', filters.type)
+  }
+  params.set('sort', filters.sort)
+  params.set('order', filters.order)
+
+  const query = params.toString()
+  return request<SecurityItem[]>(`/securities${query ? `?${query}` : ''}`)
+}
+
+export async function listTradeGroups(code: string): Promise<TradeGroupSummary[]> {
+  return request<TradeGroupSummary[]>(`/securities/${code}/trade-groups`)
+}
+
+export async function getTradeGroupDetail(
+  code: string,
+  date: string,
+  side: string,
+): Promise<TradeGroupDetail> {
+  return request<TradeGroupDetail>(`/securities/${code}/trade-groups/${date}/${side}`)
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, init)
+  if (!response.ok) {
+    let message = `请求失败：${response.status}`
+    try {
+      const payload = (await response.json()) as { detail?: string }
+      if (payload.detail) {
+        message = payload.detail
+      }
+    } catch {
+      // Keep the status-based message when the backend returns non-JSON errors.
+    }
+    throw new Error(message)
+  }
+  return response.json() as Promise<T>
+}
