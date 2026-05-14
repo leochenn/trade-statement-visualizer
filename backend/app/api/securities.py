@@ -3,16 +3,24 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Security
 from app.db.session import get_db
+from app.quote_adapters.akshare_adapter import AkShareQuoteAdapter
+from app.quote_adapters.base import QuoteAdapter
+from app.schemas.quotes import DailyQuoteItem, SecurityChartResponse
 from app.schemas.securities import (
     SecurityItem,
     TradeDetail,
     TradeGroupDetail,
     TradeGroupSummary,
 )
+from app.services.quote_service import QuoteService, SecurityChart
 from app.services.security_service import SecurityService
 
 
 router = APIRouter(prefix="/securities", tags=["securities"])
+
+
+def get_quote_adapter() -> QuoteAdapter:
+    return AkShareQuoteAdapter()
 
 
 @router.get("", response_model=list[SecurityItem])
@@ -75,6 +83,30 @@ def get_trade_group_detail(
     )
 
 
+@router.get("/{code}/chart", response_model=SecurityChartResponse)
+def get_security_chart(
+    code: str,
+    db: Session = Depends(get_db),
+    adapter: QuoteAdapter = Depends(get_quote_adapter),
+) -> SecurityChartResponse:
+    chart = QuoteService(db, adapter=adapter).get_chart(code)
+    if chart is None:
+        raise HTTPException(status_code=404, detail="证券不存在")
+    return _chart_response(chart)
+
+
+@router.post("/{code}/quotes/retry", response_model=SecurityChartResponse)
+def retry_security_quotes(
+    code: str,
+    db: Session = Depends(get_db),
+    adapter: QuoteAdapter = Depends(get_quote_adapter),
+) -> SecurityChartResponse:
+    chart = QuoteService(db, adapter=adapter).retry_quotes(code)
+    if chart is None:
+        raise HTTPException(status_code=404, detail="证券不存在")
+    return _chart_response(chart)
+
+
 def _security_item(security: Security) -> SecurityItem:
     return SecurityItem(
         code=security.code,
@@ -87,4 +119,25 @@ def _security_item(security: Security) -> SecurityItem:
         quote_status=security.quote_status,
         quote_error=security.quote_error,
         quote_fetched_until=security.quote_fetched_until,
+    )
+
+
+def _chart_response(chart: SecurityChart) -> SecurityChartResponse:
+    return SecurityChartResponse(
+        security=_security_item(chart.security),
+        quote_status=chart.quote_status,
+        quote_error=chart.quote_error,
+        quotes=[
+            DailyQuoteItem(
+                date=quote.trade_date,
+                open=quote.open,
+                high=quote.high,
+                low=quote.low,
+                close=quote.close,
+                volume=quote.volume,
+                amount=quote.amount,
+            )
+            for quote in chart.quotes
+        ],
+        markers=[TradeGroupSummary(**marker.__dict__) for marker in chart.markers],
     )
