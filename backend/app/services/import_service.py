@@ -143,6 +143,7 @@ class ImportService:
                 )
                 affected_codes.add(normalized.security_code)
 
+            self.db.flush()
             for code in affected_codes:
                 self._refresh_security(code)
 
