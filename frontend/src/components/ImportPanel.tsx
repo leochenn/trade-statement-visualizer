@@ -39,7 +39,7 @@ export function ImportPanel({
   }
 
   return (
-    <section className="import-panel" aria-label="导入交割单">
+    <section className="import-panel" aria-label="导入交割单" data-testid="import-panel">
       <div>
         <p className="eyebrow">本地解析</p>
         <h1>交易交割单可视化</h1>
@@ -49,13 +49,18 @@ export function ImportPanel({
       </div>
 
       <label className="upload-card">
-        <input type="file" accept=".xls,.xlsx,.csv,.txt" onChange={handleFileChange} />
+        <input
+          type="file"
+          accept=".xls,.xlsx,.csv,.txt"
+          data-testid="statement-file-input"
+          onChange={handleFileChange}
+        />
         <span>{importing ? '正在导入...' : '选择交割单文件'}</span>
         <small>文件只发送到本地后端，不上传云端。</small>
       </label>
 
       {result ? (
-        <div className="import-result" role="status">
+        <div className="import-result" role="status" data-testid="import-result">
           <strong>{result.file_name}</strong>
           <span>原始 {result.total_rows} 条</span>
           <span>新增 {result.inserted_rows} 条</span>

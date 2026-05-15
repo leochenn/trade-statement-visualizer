@@ -24,7 +24,7 @@ export function SecurityList({
   onSelect,
 }: SecurityListProps) {
   return (
-    <aside className="security-panel">
+    <aside className="security-panel" data-testid="security-list">
       <div className="panel-heading">
         <div>
           <p className="eyebrow">证券列表</p>
@@ -36,10 +36,14 @@ export function SecurityList({
         <input
           value={filters.query}
           onChange={(event) => onFiltersChange({ ...filters, query: event.target.value })}
+          aria-label="搜索证券"
+          data-testid="security-query-input"
           placeholder="搜索代码或名称"
         />
         <select
           value={filters.type}
+          aria-label="证券类型"
+          data-testid="security-type-select"
           onChange={(event) =>
             onFiltersChange({ ...filters, type: event.target.value as SecurityFilters['type'] })
           }
@@ -51,6 +55,8 @@ export function SecurityList({
         </select>
         <select
           value={filters.sort}
+          aria-label="证券排序"
+          data-testid="security-sort-select"
           onChange={(event) =>
             onFiltersChange({ ...filters, sort: event.target.value as SecurityFilters['sort'] })
           }
@@ -69,6 +75,7 @@ export function SecurityList({
             className={`security-row ${selectedCode === security.code ? 'active' : ''}`}
             key={security.code}
             type="button"
+            data-testid={`security-row-${security.code}`}
             onClick={() => onSelect(security)}
           >
             <span>

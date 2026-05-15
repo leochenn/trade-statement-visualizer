@@ -81,6 +81,14 @@ cd frontend
 $env:npm_config_cache = "$((Resolve-Path ..).Path)\.npm-cache"
 npm.cmd run lint
 npm.cmd run build
+npm.cmd run test:e2e
+```
+
+`test:e2e` 会临时启动 Vite 到 `127.0.0.1:5175`，使用 mock API 覆盖导入、筛选、选择证券、行情失败诊断、清空缓存和成交明细弹窗等关键路径，不依赖真实后端或外部行情网络。默认使用本机 Edge；如需改用 Chrome，可设置：
+
+```powershell
+$env:PLAYWRIGHT_BROWSER_CHANNEL = "chrome"
+npm.cmd run test:e2e
 ```
 
 ## 数据维护

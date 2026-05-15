@@ -41,7 +41,7 @@ export function TradeGroups({
 }: TradeGroupsProps) {
   if (!security) {
     return (
-      <section className="empty-state">
+      <section className="empty-state" data-testid="empty-trade-state">
         <p className="eyebrow">等待选择</p>
         <h2>先导入交割单，再选择证券</h2>
         <p>这里会显示按日期和方向聚合后的买卖记录。</p>
@@ -50,7 +50,7 @@ export function TradeGroups({
   }
 
   return (
-    <section className="trade-panel">
+    <section className="trade-panel" data-testid="trade-panel">
       <div className="trade-header">
         <div>
           <p className="eyebrow">{security.type}</p>
@@ -74,28 +74,38 @@ export function TradeGroups({
       {loading ? <div className="empty-state slim">正在加载行情和交易分组...</div> : null}
       {error ? <div className="error-banner">{error}</div> : null}
       {chart ? (
-        <div className="quote-banner maintenance">
+        <div className="quote-banner maintenance" data-testid="quote-maintenance-banner">
           <span>
             <strong>行情缓存</strong>
             <small>只清空当前证券 K 线缓存，不删除交易记录。</small>
           </span>
           <div className="quote-actions">
-            <button type="button" onClick={onRetryQuotes} disabled={quoteCacheClearing}>
+            <button
+              type="button"
+              data-testid="quote-refresh-button"
+              onClick={onRetryQuotes}
+              disabled={quoteCacheClearing}
+            >
               重新获取
             </button>
-            <button type="button" onClick={onClearQuoteCache} disabled={quoteCacheClearing}>
+            <button
+              type="button"
+              data-testid="quote-clear-cache-button"
+              onClick={onClearQuoteCache}
+              disabled={quoteCacheClearing}
+            >
               {quoteCacheClearing ? '清理中...' : '清空缓存'}
             </button>
           </div>
         </div>
       ) : null}
       {maintenanceMessage ? (
-        <div className="quote-banner maintenance success">
+        <div className="quote-banner maintenance success" data-testid="quote-maintenance-message">
           <span>{maintenanceMessage}</span>
         </div>
       ) : null}
       {chart?.quote_status === 'failed' ? (
-        <div className="quote-banner failed">
+        <div className="quote-banner failed" data-testid="quote-failure-banner">
           <span>
             <strong>{chart.quote_error ?? '行情获取失败'}</strong>
             {quoteErrorHint(chart.quote_error_code) ? (
@@ -103,17 +113,22 @@ export function TradeGroups({
             ) : null}
           </span>
           <div className="quote-actions">
-            <button type="button" onClick={onRetryQuotes}>
+            <button type="button" data-testid="quote-retry-button" onClick={onRetryQuotes}>
               重试行情
             </button>
-            <button type="button" onClick={onRunDiagnostics} disabled={diagnosticsLoading}>
+            <button
+              type="button"
+              data-testid="quote-diagnostics-button"
+              onClick={onRunDiagnostics}
+              disabled={diagnosticsLoading}
+            >
               {diagnosticsLoading ? '诊断中...' : '运行诊断'}
             </button>
           </div>
         </div>
       ) : null}
       {chart?.quote_status === 'partial' ? (
-        <div className="quote-banner partial">
+        <div className="quote-banner partial" data-testid="quote-partial-banner">
           <span>
             <strong>{chart.quote_error ?? '行情只加载了部分缓存'}</strong>
             {quoteErrorHint(chart.quote_error_code) ? (
@@ -121,10 +136,15 @@ export function TradeGroups({
             ) : null}
           </span>
           <div className="quote-actions">
-            <button type="button" onClick={onRetryQuotes}>
+            <button type="button" data-testid="quote-retry-button" onClick={onRetryQuotes}>
               重试补齐
             </button>
-            <button type="button" onClick={onRunDiagnostics} disabled={diagnosticsLoading}>
+            <button
+              type="button"
+              data-testid="quote-diagnostics-button"
+              onClick={onRunDiagnostics}
+              disabled={diagnosticsLoading}
+            >
               {diagnosticsLoading ? '诊断中...' : '运行诊断'}
             </button>
           </div>
@@ -132,7 +152,7 @@ export function TradeGroups({
       ) : null}
       {diagnosticsError ? <div className="error-banner">{diagnosticsError}</div> : null}
       {diagnostics ? (
-        <div className="diagnostics-panel">
+        <div className="diagnostics-panel" data-testid="quote-diagnostics-panel">
           <div>
             <p className="eyebrow">DNS</p>
             <div className="diagnostics-list">
@@ -176,6 +196,7 @@ export function TradeGroups({
             className={`group-card ${group.side}`}
             type="button"
             key={`${group.date}-${group.side}`}
+            data-testid={`trade-group-${group.date}-${group.side}`}
             onClick={() => onOpenDetail(group)}
           >
             <span>

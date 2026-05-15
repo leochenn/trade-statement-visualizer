@@ -54,7 +54,7 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
   })
 
   return (
-    <div className="kline-card">
+    <div className="kline-card" data-testid="kline-chart">
       <div className="kline-title">
         <strong>不复权日 K</strong>
         <span>

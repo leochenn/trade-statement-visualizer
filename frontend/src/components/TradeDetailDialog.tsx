@@ -16,9 +16,15 @@ export function TradeDetailDialog({ detail, onClose }: TradeDetailDialogProps) {
         className="trade-dialog"
         role="dialog"
         aria-modal="true"
+        data-testid="trade-detail-dialog"
         onClick={(event) => event.stopPropagation()}
       >
-        <button className="close-button" type="button" onClick={onClose}>
+        <button
+          className="close-button"
+          type="button"
+          data-testid="trade-detail-close-button"
+          onClick={onClose}
+        >
           关闭
         </button>
         <p className="eyebrow">

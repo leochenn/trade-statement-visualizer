@@ -30,7 +30,7 @@
 | TD-004 | 行情源 | ETF 新浪 fallback 会先拉全量历史再由本地过滤 | 网络和解析成本较高 | P2 | 评估是否可改用支持日期范围的接口，或缓存全量后避免重复拉取 | open |
 | TD-005 | 数据库 | 未建立 Alembic 迁移流程，当前主要依赖 SQLAlchemy `create_all` | 后续表结构变化缺少稳定升级路径 | P1 | 引入 Alembic 初始迁移和版本管理，或明确轻量替代方案 | done |
 | TD-006 | 前端 | K 线图使用原生 SVG，没有 tooltip、dataZoom 和复杂交互 | 长周期数据查看体验有限 | P2 | 在图表迭代中评估继续增强 SVG 或替换 ECharts | open |
-| TD-007 | 前端 | 缺少前端自动化交互测试 | 导入、搜索、点击标记等行为主要依赖手工验收 | P2 | 增加最小 Playwright 或 React Testing Library 覆盖 | open |
+| TD-007 | 前端 | 缺少前端自动化交互测试 | 导入、搜索、点击标记等行为主要依赖手工验收 | P2 | 增加最小 Playwright 或 React Testing Library 覆盖 | done |
 | TD-008 | 测试 | 真实样例交割单未进入自动化 fixture | 样例回归指标主要靠手工或本地验证 | P2 | 使用脱敏 fixture 或生成等价测试文件，避免提交真实交易数据 | open |
 | TD-009 | 文档 | MVP 验收清单中的测试数量和行情 fallback 状态需要更新 | 文档与当前实现存在轻微偏差 | P2 | 同步验收文档和 README | done |
 | TD-010 | 开发体验 | 根目录 `CLAUDE.md` 未明确是否纳入项目文档 | 未跟踪文件长期存在会干扰 git status | P3 | 决定提交、移动到 docs，或加入 ignore | open |
@@ -53,6 +53,10 @@
 
 1. `TD-005` Alembic baseline 迁移和版本管理。
 2. `TD-012` 单只证券行情缓存清空入口。
+
+随后“前端 E2E 验收”迭代已处理：
+
+1. `TD-007` 使用 Playwright 覆盖前端关键路径。
 
 ## 4. 不应混入技术债清单的事项
 

@@ -19,6 +19,7 @@ cd frontend
 $env:npm_config_cache = "$((Resolve-Path ..).Path)\.npm-cache"
 npm.cmd run lint
 npm.cmd run build
+npm.cmd run test:e2e
 ```
 
 当前已通过：
@@ -26,6 +27,7 @@ npm.cmd run build
 - 后端 `50 passed`
 - 前端 `eslint .`
 - 前端 `tsc -b && vite build .`
+- 前端 Playwright E2E `4 passed`
 
 ## 手工验收
 
@@ -43,6 +45,7 @@ npm.cmd run build
 12. 运行行情诊断时，应显示东方财富 / 新浪相关域名的 DNS 和基础连通性摘要。
 13. 单只证券详情区应能清空该证券行情缓存，且不会删除交易记录。
 14. 点击某个买入 / 卖出聚合项或 K 线标记，应打开逐笔明细弹窗。
+15. 前端 E2E 应覆盖导入后刷新证券列表、筛选证券、打开 K 线区域、行情失败诊断、清空缓存后重新获取、逐笔明细弹窗。
 
 ## 已知限制
 
