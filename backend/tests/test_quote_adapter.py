@@ -79,6 +79,97 @@ def test_akshare_adapter_uses_prefixed_convertible_bond_symbol() -> None:
     assert quotes[0].close == "128.4"
 
 
+def test_akshare_adapter_falls_back_to_sina_for_stock_when_eastmoney_fails() -> None:
+    fake_ak = _FallbackFakeAk(
+        [
+            {
+                "date": "2025-12-23",
+                "open": "6.83",
+                "high": "6.88",
+                "low": "6.82",
+                "close": "6.83",
+                "volume": "32971868",
+                "amount": "225831348",
+            },
+            {
+                "date": "2026-06-01",
+                "open": "6.90",
+                "high": "7.00",
+                "low": "6.80",
+                "close": "6.95",
+            },
+        ],
+        fail_stock_hist=True,
+    )
+
+    quotes = AkShareQuoteAdapter(fake_ak).fetch_daily_quotes(
+        "600015",
+        "stock",
+        "20251223",
+        "20260515",
+    )
+
+    assert fake_ak.stock_calls == [
+        {
+            "symbol": "600015",
+            "period": "daily",
+            "start_date": "20251223",
+            "end_date": "20260515",
+            "adjust": "",
+        }
+    ]
+    assert fake_ak.stock_daily_calls == [
+        {
+            "symbol": "sh600015",
+            "start_date": "20251223",
+            "end_date": "20260515",
+            "adjust": "",
+        }
+    ]
+    assert len(quotes) == 1
+    assert quotes[0].date == "20251223"
+    assert quotes[0].open == "6.83"
+    assert quotes[0].amount == "225831348"
+
+
+def test_akshare_adapter_falls_back_to_sina_for_etf_when_eastmoney_fails() -> None:
+    fake_ak = _FallbackFakeAk(
+        [
+            {
+                "date": "2024-03-05",
+                "open": "3.90",
+                "high": "3.99",
+                "low": "3.88",
+                "close": "3.95",
+                "volume": "10000",
+                "amount": "39500",
+            }
+        ],
+        fail_etf_hist=True,
+    )
+
+    quotes = AkShareQuoteAdapter(fake_ak).fetch_daily_quotes(
+        "510300",
+        "etf",
+        "20240301",
+        "20240331",
+    )
+
+    assert fake_ak.etf_calls == [
+        {
+            "symbol": "510300",
+            "period": "daily",
+            "start_date": "20240301",
+            "end_date": "20240331",
+            "adjust": "",
+        }
+    ]
+    assert fake_ak.etf_sina_calls == ["sh510300"]
+    assert len(quotes) == 1
+    assert quotes[0].date == "20240305"
+    assert quotes[0].close == "3.95"
+
+
 class _FakeFrame:
     def __init__(self, rows: list[dict[str, str]]) -> None:
         self.rows = rows
@@ -104,4 +195,40 @@ class _FakeAk:
 
     def bond_zh_hs_cov_daily(self, symbol: str):
         self.bond_calls.append(symbol)
+        return _FakeFrame(self.rows)
+
+
+class _FallbackFakeAk(_FakeAk):
+    def __init__(
+        self,
+        rows: list[dict[str, str]],
+        *,
+        fail_stock_hist: bool = False,
+        fail_etf_hist: bool = False,
+    ) -> None:
+        super().__init__(rows)
+        self.fail_stock_hist = fail_stock_hist
+        self.fail_etf_hist = fail_etf_hist
+        self.stock_daily_calls: list[dict[str, str]] = []
+        self.etf_calls: list[dict[str, str]] = []
+        self.etf_sina_calls: list[str] = []
+
+    def stock_zh_a_hist(self, **kwargs):
+        self.stock_calls.append(kwargs)
+        if self.fail_stock_hist:
+            raise ConnectionError("eastmoney unavailable")
+        return _FakeFrame(self.rows)
+
+    def stock_zh_a_daily(self, **kwargs):
+        self.stock_daily_calls.append(kwargs)
+        return _FakeFrame(self.rows)
+
+    def fund_etf_hist_em(self, **kwargs):
+        self.etf_calls.append(kwargs)
+        if self.fail_etf_hist:
+            raise ConnectionError("eastmoney unavailable")
+        return _FakeFrame(self.rows)
+
+    def fund_etf_hist_sina(self, symbol: str):
+        self.etf_sina_calls.append(symbol)
         return _FakeFrame(self.rows)

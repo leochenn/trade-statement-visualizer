@@ -61,27 +61,37 @@ class AkShareQuoteAdapter:
     ) -> list[DailyQuotePayload]:
         ak_adjust = "" if adjust == "none" else adjust
         if security_type == "stock":
-            frame = self.ak.stock_zh_a_hist(
-                symbol=code,
-                period="daily",
-                start_date=start_date,
-                end_date=end_date,
-                adjust=ak_adjust,
-            )
+            frame = self._fetch_stock(code, start_date, end_date, ak_adjust)
         elif security_type == "etf":
-            frame = self.ak.fund_etf_hist_em(
-                symbol=code,
-                period="daily",
-                start_date=start_date,
-                end_date=end_date,
-                adjust=ak_adjust,
-            )
+            frame = self._fetch_etf(code, start_date, end_date, ak_adjust)
         elif security_type == "convertible_bond":
             frame = self.ak.bond_zh_hs_cov_daily(symbol=f"{infer_market_prefix(code)}{code}")
         else:
             raise ValueError(f"不支持的证券类型：{security_type}")
 
         return _frame_to_quotes(frame, start_date, end_date)
+
+    def _fetch_stock(self, code: str, start_date: str, end_date: str, adjust: str) -> Any:
+        try:
+            return self.ak.stock_zh_a_hist(
+                symbol=code, period="daily",
+                start_date=start_date, end_date=end_date, adjust=adjust,
+            )
+        except Exception:  # noqa: BLE001
+            prefix = infer_market_prefix(code)
+            return self.ak.stock_zh_a_daily(
+                symbol=f"{prefix}{code}", start_date=start_date, end_date=end_date, adjust=adjust,
+            )
+
+    def _fetch_etf(self, code: str, start_date: str, end_date: str, adjust: str) -> Any:
+        try:
+            return self.ak.fund_etf_hist_em(
+                symbol=code, period="daily",
+                start_date=start_date, end_date=end_date, adjust=adjust,
+            )
+        except Exception:  # noqa: BLE001
+            prefix = infer_market_prefix(code)
+            return self.ak.fund_etf_hist_sina(symbol=f"{prefix}{code}")
 
 
 def _frame_to_quotes(frame: Any, start_date: str, end_date: str) -> list[DailyQuotePayload]:
