@@ -17,5 +17,7 @@ class SecurityChartResponse(BaseModel):
     security: SecurityItem
     quote_status: str
     quote_error: str | None = None
+    quote_error_code: str | None = None
+    quote_sources: list[str] = []
     quotes: list[DailyQuoteItem]
     markers: list[TradeGroupSummary]

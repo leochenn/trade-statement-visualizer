@@ -6,7 +6,13 @@ from sqlalchemy.orm import sessionmaker
 from app.db import models  # noqa: F401
 from app.db.base import Base
 from app.db.models import DailyQuote, Security
-from app.quote_adapters.base import DailyQuotePayload
+from app.quote_adapters.base import (
+    QUOTE_ERROR_NETWORK_UNREACHABLE,
+    QUOTE_ERROR_PROVIDER_EMPTY,
+    DailyQuotePayload,
+    QuoteFetchError,
+    QuoteFetchResult,
+)
 from app.services.import_service import ImportService
 from app.services.quote_service import QuoteService
 from tests.helpers import statement_row, write_statement_fixture
@@ -41,6 +47,8 @@ def test_quote_service_fetches_caches_and_returns_chart_markers(tmp_path) -> Non
     assert chart is not None
     assert adapter.calls == [("002807", "stock", "20240121", "20240308", "none")]
     assert chart.quote_status == "cached"
+    assert chart.quote_error_code is None
+    assert chart.quote_sources == ["fake"]
     assert [quote.trade_date for quote in chart.quotes] == ["20240305", "20240306"]
     assert chart.markers[0].date == "20240306"
     assert chart.markers[0].count == 2
@@ -66,10 +74,28 @@ def test_quote_service_records_failure_and_keeps_trade_markers(tmp_path) -> None
 
     assert chart is not None
     assert chart.quote_status == "failed"
-    assert "network unavailable" in (chart.quote_error or "")
+    assert chart.quote_error_code == QUOTE_ERROR_NETWORK_UNREACHABLE
+    assert "网络不可达" in (chart.quote_error or "")
     assert chart.quotes == []
     assert chart.markers[0].count == 2
     assert db.get(Security, "002807").quote_status == "failed"
+
+
+def test_quote_service_records_empty_response_as_friendly_error(tmp_path) -> None:
+    db = _new_session(tmp_path)
+    _import_two_buy_rows(db, tmp_path)
+
+    chart = QuoteService(
+        db,
+        adapter=_FakeQuoteAdapter([]),
+        today=date(2024, 3, 8),
+    ).get_chart("002807")
+
+    assert chart is not None
+    assert chart.quote_status == "failed"
+    assert chart.quote_error_code == QUOTE_ERROR_PROVIDER_EMPTY
+    assert "行情源返回空数据" in (chart.quote_error or "")
+    assert chart.markers[0].count == 2
 
 
 def test_quote_service_retry_clears_failure_and_refetches(tmp_path) -> None:
@@ -97,7 +123,37 @@ def test_quote_service_retry_clears_failure_and_refetches(tmp_path) -> None:
     assert chart is not None
     assert chart.quote_status == "cached"
     assert chart.quote_error is None
+    assert chart.quote_error_code is None
     assert adapter.calls == [("002807", "stock", "20240121", "20240308", "none")]
+
+
+def test_quote_service_reads_legacy_and_provider_specific_sources(tmp_path) -> None:
+    db = _new_session(tmp_path)
+    _import_two_buy_rows(db, tmp_path)
+    db.add(
+        DailyQuote(
+            security_code="002807",
+            trade_date="20240305",
+            open="3.80",
+            high="3.90",
+            low="3.70",
+            close="3.85",
+            adjust_mode="none",
+            source="akshare",
+        )
+    )
+    security = db.get(Security, "002807")
+    security.quote_status = "cached"
+    security.quote_fetched_until = "20240308"
+    db.commit()
+
+    adapter = _AkShareFamilyAdapter([])
+    chart = QuoteService(db, adapter=adapter, today=date(2024, 3, 8)).get_chart("002807")
+
+    assert chart is not None
+    assert adapter.calls == []
+    assert chart.quote_sources == ["akshare"]
+    assert [quote.trade_date for quote in chart.quotes] == ["20240305"]
 
 
 def _import_two_buy_rows(db, tmp_path) -> None:
@@ -146,6 +202,7 @@ def _count_quotes(db) -> int:
 
 class _FakeQuoteAdapter:
     source = "fake"
+    source_candidates = ("fake",)
 
     def __init__(self, payloads: list[DailyQuotePayload]) -> None:
         self.payloads = payloads
@@ -158,17 +215,21 @@ class _FakeQuoteAdapter:
         start_date: str,
         end_date: str,
         adjust: str = "none",
-    ) -> list[DailyQuotePayload]:
+    ) -> QuoteFetchResult:
         self.calls.append((code, security_type, start_date, end_date, adjust))
-        return [
-            payload
-            for payload in self.payloads
-            if start_date <= payload.date <= end_date
-        ]
+        return QuoteFetchResult(
+            source=self.source,
+            quotes=[
+                payload
+                for payload in self.payloads
+                if start_date <= payload.date <= end_date
+            ],
+        )
 
 
 class _RaisingQuoteAdapter:
     source = "fake"
+    source_candidates = ("fake",)
 
     def fetch_daily_quotes(
         self,
@@ -177,5 +238,14 @@ class _RaisingQuoteAdapter:
         start_date: str,
         end_date: str,
         adjust: str = "none",
-    ) -> list[DailyQuotePayload]:
-        raise RuntimeError("network unavailable")
+    ) -> QuoteFetchResult:
+        raise QuoteFetchError(
+            QUOTE_ERROR_NETWORK_UNREACHABLE,
+            "网络不可达，请检查本机网络、代理或 DNS 设置。",
+            provider=self.source,
+        )
+
+
+class _AkShareFamilyAdapter(_FakeQuoteAdapter):
+    source = "akshare"
+    source_candidates = ("akshare", "akshare:eastmoney", "akshare:sina")

@@ -1,4 +1,9 @@
-import type { SecurityChartResponse, SecurityItem, TradeGroupSummary } from '../types'
+import type {
+  QuoteDiagnosticsResponse,
+  SecurityChartResponse,
+  SecurityItem,
+  TradeGroupSummary,
+} from '../types'
 import { KLineChart } from './KLineChart'
 
 type TradeGroupsProps = {
@@ -7,8 +12,12 @@ type TradeGroupsProps = {
   groups: TradeGroupSummary[]
   loading: boolean
   error: string | null
+  diagnostics: QuoteDiagnosticsResponse | null
+  diagnosticsLoading: boolean
+  diagnosticsError: string | null
   onOpenDetail: (group: TradeGroupSummary) => void
   onRetryQuotes: () => void
+  onRunDiagnostics: () => void
 }
 
 export function TradeGroups({
@@ -17,8 +26,12 @@ export function TradeGroups({
   groups,
   loading,
   error,
+  diagnostics,
+  diagnosticsLoading,
+  diagnosticsError,
   onOpenDetail,
   onRetryQuotes,
+  onRunDiagnostics,
 }: TradeGroupsProps) {
   if (!security) {
     return (
@@ -46,6 +59,9 @@ export function TradeGroups({
           <span>买入 {security.buy_count}</span>
           <span>卖出 {security.sell_count}</span>
           <span>行情 {quoteStatusText(security.quote_status)}</span>
+          {chart?.quote_sources.length ? (
+            <span>来源 {quoteSourceText(chart.quote_sources)}</span>
+          ) : null}
         </div>
       </div>
 
@@ -53,18 +69,67 @@ export function TradeGroups({
       {error ? <div className="error-banner">{error}</div> : null}
       {chart?.quote_status === 'failed' ? (
         <div className="quote-banner failed">
-          <span>{chart.quote_error ?? '行情获取失败'}</span>
-          <button type="button" onClick={onRetryQuotes}>
-            重试行情
-          </button>
+          <span>
+            <strong>{chart.quote_error ?? '行情获取失败'}</strong>
+            {quoteErrorHint(chart.quote_error_code) ? (
+              <small>{quoteErrorHint(chart.quote_error_code)}</small>
+            ) : null}
+          </span>
+          <div className="quote-actions">
+            <button type="button" onClick={onRetryQuotes}>
+              重试行情
+            </button>
+            <button type="button" onClick={onRunDiagnostics} disabled={diagnosticsLoading}>
+              {diagnosticsLoading ? '诊断中...' : '运行诊断'}
+            </button>
+          </div>
         </div>
       ) : null}
       {chart?.quote_status === 'partial' ? (
         <div className="quote-banner partial">
-          <span>{chart.quote_error ?? '行情只加载了部分缓存'}</span>
-          <button type="button" onClick={onRetryQuotes}>
-            重试补齐
-          </button>
+          <span>
+            <strong>{chart.quote_error ?? '行情只加载了部分缓存'}</strong>
+            {quoteErrorHint(chart.quote_error_code) ? (
+              <small>{quoteErrorHint(chart.quote_error_code)}</small>
+            ) : null}
+          </span>
+          <div className="quote-actions">
+            <button type="button" onClick={onRetryQuotes}>
+              重试补齐
+            </button>
+            <button type="button" onClick={onRunDiagnostics} disabled={diagnosticsLoading}>
+              {diagnosticsLoading ? '诊断中...' : '运行诊断'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {diagnosticsError ? <div className="error-banner">{diagnosticsError}</div> : null}
+      {diagnostics ? (
+        <div className="diagnostics-panel">
+          <div>
+            <p className="eyebrow">DNS</p>
+            <div className="diagnostics-list">
+              {diagnostics.dns.map((item) => (
+                <div className={item.ok ? 'diagnostic-row ok' : 'diagnostic-row failed'} key={item.host}>
+                  <strong>{item.host}</strong>
+                  <span>{dnsClassificationText(item.classification)}</span>
+                  <small>{item.addresses.length ? item.addresses.join(', ') : item.message}</small>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="eyebrow">接口</p>
+            <div className="diagnostics-list">
+              {diagnostics.connectivity.map((item) => (
+                <div className={item.ok ? 'diagnostic-row ok' : 'diagnostic-row failed'} key={item.url}>
+                  <strong>{providerText(item.provider)}</strong>
+                  <span>{item.ok ? '可达' : '不可达'}</span>
+                  <small>{item.status ? `HTTP ${item.status}` : item.message}</small>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       ) : null}
 
@@ -119,4 +184,50 @@ function quoteStatusText(status: string) {
     failed: '失败',
   }
   return labels[status] ?? status
+}
+
+function quoteSourceText(sources: string[]) {
+  const labels: Record<string, string> = {
+    akshare: 'AkShare 旧缓存',
+    'akshare:eastmoney': '东方财富',
+    'akshare:sina': '新浪 fallback',
+    fake: '测试源',
+  }
+  return sources.map((source) => labels[source] ?? source).join(' / ')
+}
+
+function quoteErrorHint(code: string | null) {
+  if (!code) {
+    return null
+  }
+  const hints: Record<string, string> = {
+    dns_private_address: 'DNS 可能被 hosts、代理或安全软件改写。',
+    network_unreachable: '先检查本机网络、代理和 DNS 设置。',
+    provider_timeout: '行情源响应超时，可以稍后重试。',
+    provider_unavailable: '行情源暂不可用，可以稍后重试。',
+    provider_empty: '可能是代码、日期范围或源数据暂缺。',
+    provider_schema_changed: '可能是 AkShare 或上游接口字段变化。',
+    unsupported_security_type: '当前证券分类不支持行情获取。',
+    unknown_quote_error: '查看后端日志可以获得更完整的异常信息。',
+  }
+  return hints[code] ?? null
+}
+
+function dnsClassificationText(classification: string) {
+  const labels: Record<string, string> = {
+    public: '公网',
+    private: '私有地址',
+    loopback: '本机地址',
+    link_local: '链路本地',
+    failed: '解析失败',
+  }
+  return labels[classification] ?? classification
+}
+
+function providerText(provider: string) {
+  const labels: Record<string, string> = {
+    'akshare:eastmoney': '东方财富',
+    'akshare:sina': '新浪',
+  }
+  return labels[provider] ?? provider
 }

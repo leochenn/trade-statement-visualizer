@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  getQuoteDiagnostics,
   getSecurityChart,
   getTradeGroupDetail,
   listSecurities,
@@ -11,6 +12,7 @@ import { TradeDetailDialog } from './components/TradeDetailDialog'
 import { TradeGroups } from './components/TradeGroups'
 import type {
   ImportResponse,
+  QuoteDiagnosticsResponse,
   SecurityFilters,
   SecurityChartResponse,
   SecurityItem,
@@ -32,15 +34,18 @@ function App() {
   const [selectedSecurity, setSelectedSecurity] = useState<SecurityItem | null>(null)
   const [groups, setGroups] = useState<TradeGroupSummary[]>([])
   const [chart, setChart] = useState<SecurityChartResponse | null>(null)
+  const [quoteDiagnostics, setQuoteDiagnostics] = useState<QuoteDiagnosticsResponse | null>(null)
   const [detail, setDetail] = useState<TradeGroupDetail | null>(null)
   const [importResult, setImportResult] = useState<ImportResponse | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
   const [importing, setImporting] = useState(false)
   const [listLoading, setListLoading] = useState(false)
   const [groupsLoading, setGroupsLoading] = useState(false)
+  const [quoteDiagnosticsLoading, setQuoteDiagnosticsLoading] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
   const [listError, setListError] = useState<string | null>(null)
   const [groupsError, setGroupsError] = useState<string | null>(null)
+  const [quoteDiagnosticsError, setQuoteDiagnosticsError] = useState<string | null>(null)
   const selectedCode = selectedSecurity?.code ?? null
 
   useEffect(() => {
@@ -85,6 +90,8 @@ function App() {
     setSelectedSecurity(security)
     setGroups([])
     setChart(null)
+    setQuoteDiagnostics(null)
+    setQuoteDiagnosticsError(null)
     setGroupsLoading(true)
     setGroupsError(null)
     try {
@@ -105,6 +112,8 @@ function App() {
     }
 
     setGroupsLoading(true)
+    setQuoteDiagnostics(null)
+    setQuoteDiagnosticsError(null)
     setGroupsError(null)
     try {
       const response = await retrySecurityQuotes(selectedSecurity.code)
@@ -127,6 +136,18 @@ function App() {
       setDetail(await getTradeGroupDetail(selectedSecurity.code, group.date, group.side))
     } catch (caught) {
       setGroupsError(caught instanceof Error ? caught.message : '交易明细加载失败')
+    }
+  }
+
+  async function handleRunQuoteDiagnostics() {
+    setQuoteDiagnosticsLoading(true)
+    setQuoteDiagnosticsError(null)
+    try {
+      setQuoteDiagnostics(await getQuoteDiagnostics())
+    } catch (caught) {
+      setQuoteDiagnosticsError(caught instanceof Error ? caught.message : '行情诊断失败')
+    } finally {
+      setQuoteDiagnosticsLoading(false)
     }
   }
 
@@ -158,8 +179,12 @@ function App() {
           groups={groups}
           loading={groupsLoading}
           error={groupsError}
+          diagnostics={quoteDiagnostics}
+          diagnosticsLoading={quoteDiagnosticsLoading}
+          diagnosticsError={quoteDiagnosticsError}
           onOpenDetail={handleOpenDetail}
           onRetryQuotes={handleRetryQuotes}
+          onRunDiagnostics={handleRunQuoteDiagnostics}
         />
       </section>
 

@@ -1,5 +1,6 @@
 import type {
   ImportResponse,
+  QuoteDiagnosticsResponse,
   SecurityFilters,
   SecurityChartResponse,
   SecurityItem,
@@ -46,6 +47,10 @@ export async function retrySecurityQuotes(code: string): Promise<SecurityChartRe
   return request<SecurityChartResponse>(`/securities/${encodeURIComponent(code)}/quotes/retry`, {
     method: 'POST',
   })
+}
+
+export async function getQuoteDiagnostics(): Promise<QuoteDiagnosticsResponse> {
+  return request<QuoteDiagnosticsResponse>('/diagnostics/quotes')
 }
 
 export async function getTradeGroupDetail(

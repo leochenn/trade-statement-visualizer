@@ -159,6 +159,16 @@ h2 {
   border-radius: 18px;
 }
 
+.quote-banner > span {
+  display: grid;
+  gap: 4px;
+}
+
+.quote-banner small {
+  color: currentColor;
+  opacity: 0.74;
+}
+
 .quote-banner.failed {
   border: 1px solid rgba(184, 70, 46, 0.35);
   background: rgba(184, 70, 46, 0.1);
@@ -171,13 +181,67 @@ h2 {
   color: #7a551a;
 }
 
-.quote-banner button {
+.quote-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.quote-banner button,
+.quote-actions button {
   flex: 0 0 auto;
   padding: 8px 12px;
   border: 1px solid currentColor;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.58);
   color: inherit;
+}
+
+.quote-actions button:disabled {
+  cursor: wait;
+  opacity: 0.62;
+}
+
+.diagnostics-panel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 18px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.52);
+}
+
+.diagnostics-list {
+  display: grid;
+  gap: 8px;
+}
+
+.diagnostic-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.2fr) minmax(68px, 0.6fr) minmax(0, 1.4fr);
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.diagnostic-row span {
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.diagnostic-row.failed span {
+  color: var(--sell);
+}
+
+.diagnostic-row small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
 }
 
 .workspace {
@@ -489,5 +553,22 @@ h2 {
   .table-head,
   .table-row {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .diagnostics-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .quote-banner {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .quote-actions {
+    justify-content: flex-start;
+  }
+
+  .diagnostic-row {
+    grid-template-columns: 1fr;
   }
 }

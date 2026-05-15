@@ -127,6 +127,8 @@ def _chart_response(chart: SecurityChart) -> SecurityChartResponse:
         security=_security_item(chart.security),
         quote_status=chart.quote_status,
         quote_error=chart.quote_error,
+        quote_error_code=chart.quote_error_code,
+        quote_sources=chart.quote_sources,
         quotes=[
             DailyQuoteItem(
                 date=quote.trade_date,

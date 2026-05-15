@@ -8,8 +8,9 @@
 - 持久化导入批次、原始记录、买卖事件、证券列表、未识别记录和行情缓存。
 - 支持重复导入去重。
 - 前端支持文件上传、证券搜索筛选、交易聚合列表和逐笔明细弹窗。
-- 后端按需调用 AkShare 获取不复权日 K，写入本地 SQLite 缓存。
-- 前端显示 K 线、买入 / 卖出聚合标记、行情失败提示和重试入口。
+- 后端按需调用 AkShare 获取不复权日 K，优先使用东方财富，股票和 ETF 支持新浪 fallback，并写入本地 SQLite 缓存。
+- 后端记录并返回实际行情来源，例如 `akshare:eastmoney`、`akshare:sina`。
+- 前端显示 K 线、买入 / 卖出聚合标记、行情失败提示、重试入口和行情诊断结果。
 
 ## 隐私边界
 
@@ -36,6 +37,12 @@ uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 ```powershell
 curl.exe http://127.0.0.1:8000/api/health
+```
+
+行情网络诊断：
+
+```powershell
+curl.exe http://127.0.0.1:8000/api/diagnostics/quotes
 ```
 
 ## 启动前端
@@ -79,3 +86,5 @@ npm.cmd run build
 ## 当前实现说明
 
 K 线图当前使用原生 SVG 实现。原因是开发时 npm registry 多次连接失败，无法稳定安装 ECharts。SVG 版本已满足 MVP 的日 K、聚合标记、点击明细和失败兜底；后续如果需要 tooltip、dataZoom 和更强的大数据量交互，可替换为 ECharts 封装。
+
+行情失败时，后端会返回友好的错误分类，并可通过诊断接口检查东方财富 / 新浪相关域名的 DNS 解析和基础连通性。诊断只访问行情域名，不上传交割单或交易明细。

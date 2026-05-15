@@ -17,6 +17,12 @@ cd backend
 uv run pytest
 ```
 
+行情网络诊断：
+
+```powershell
+curl.exe http://127.0.0.1:8000/api/diagnostics/quotes
+```
+
 默认开发数据库路径：
 
 ```text

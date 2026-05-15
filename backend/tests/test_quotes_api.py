@@ -9,7 +9,7 @@ from app.db import models  # noqa: F401
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
-from app.quote_adapters.base import DailyQuotePayload
+from app.quote_adapters.base import DailyQuotePayload, QuoteFetchResult
 from app.services.import_service import ImportService
 from tests.helpers import statement_row, write_statement_fixture
 
@@ -74,6 +74,8 @@ def test_chart_api_fetches_quotes_and_returns_markers(tmp_path) -> None:
     payload = response.json()
     assert payload["security"]["code"] == "002807"
     assert payload["quote_status"] == "cached"
+    assert payload["quote_error_code"] is None
+    assert payload["quote_sources"] == ["fake"]
     assert [quote["date"] for quote in payload["quotes"]] == ["20240306"]
     assert payload["markers"][0]["date"] == "20240306"
     assert payload["markers"][0]["side"] == "buy"
@@ -83,6 +85,7 @@ def test_chart_api_fetches_quotes_and_returns_markers(tmp_path) -> None:
 
 class _FakeQuoteAdapter:
     source = "fake"
+    source_candidates = ("fake",)
 
     def __init__(self, payloads: list[DailyQuotePayload]) -> None:
         self.payloads = payloads
@@ -95,10 +98,13 @@ class _FakeQuoteAdapter:
         start_date: str,
         end_date: str,
         adjust: str = "none",
-    ) -> list[DailyQuotePayload]:
+    ) -> QuoteFetchResult:
         self.calls.append((code, security_type, start_date, end_date, adjust))
-        return [
-            payload
-            for payload in self.payloads
-            if start_date <= payload.date <= end_date
-        ]
+        return QuoteFetchResult(
+            source=self.source,
+            quotes=[
+                payload
+                for payload in self.payloads
+                if start_date <= payload.date <= end_date
+            ],
+        )

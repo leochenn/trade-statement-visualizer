@@ -68,8 +68,33 @@ export type SecurityChartResponse = {
   security: SecurityItem
   quote_status: string
   quote_error: string | null
+  quote_error_code: string | null
+  quote_sources: string[]
   quotes: DailyQuoteItem[]
   markers: TradeGroupSummary[]
+}
+
+export type DnsDiagnosticItem = {
+  host: string
+  addresses: string[]
+  classification: string
+  ok: boolean
+  message: string
+  error_code: string | null
+}
+
+export type ConnectivityDiagnosticItem = {
+  provider: string
+  url: string
+  ok: boolean
+  status: number | null
+  message: string
+  error_code: string | null
+}
+
+export type QuoteDiagnosticsResponse = {
+  dns: DnsDiagnosticItem[]
+  connectivity: ConnectivityDiagnosticItem[]
 }
 
 export type SecurityFilters = {
