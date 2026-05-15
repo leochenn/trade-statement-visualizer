@@ -15,9 +15,12 @@ type TradeGroupsProps = {
   diagnostics: QuoteDiagnosticsResponse | null
   diagnosticsLoading: boolean
   diagnosticsError: string | null
+  maintenanceMessage: string | null
+  quoteCacheClearing: boolean
   onOpenDetail: (group: TradeGroupSummary) => void
   onRetryQuotes: () => void
   onRunDiagnostics: () => void
+  onClearQuoteCache: () => void
 }
 
 export function TradeGroups({
@@ -29,9 +32,12 @@ export function TradeGroups({
   diagnostics,
   diagnosticsLoading,
   diagnosticsError,
+  maintenanceMessage,
+  quoteCacheClearing,
   onOpenDetail,
   onRetryQuotes,
   onRunDiagnostics,
+  onClearQuoteCache,
 }: TradeGroupsProps) {
   if (!security) {
     return (
@@ -67,6 +73,27 @@ export function TradeGroups({
 
       {loading ? <div className="empty-state slim">正在加载行情和交易分组...</div> : null}
       {error ? <div className="error-banner">{error}</div> : null}
+      {chart ? (
+        <div className="quote-banner maintenance">
+          <span>
+            <strong>行情缓存</strong>
+            <small>只清空当前证券 K 线缓存，不删除交易记录。</small>
+          </span>
+          <div className="quote-actions">
+            <button type="button" onClick={onRetryQuotes} disabled={quoteCacheClearing}>
+              重新获取
+            </button>
+            <button type="button" onClick={onClearQuoteCache} disabled={quoteCacheClearing}>
+              {quoteCacheClearing ? '清理中...' : '清空缓存'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {maintenanceMessage ? (
+        <div className="quote-banner maintenance success">
+          <span>{maintenanceMessage}</span>
+        </div>
+      ) : null}
       {chart?.quote_status === 'failed' ? (
         <div className="quote-banner failed">
           <span>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  clearSecurityQuoteCache,
   getQuoteDiagnostics,
   getSecurityChart,
   getTradeGroupDetail,
@@ -42,10 +43,12 @@ function App() {
   const [listLoading, setListLoading] = useState(false)
   const [groupsLoading, setGroupsLoading] = useState(false)
   const [quoteDiagnosticsLoading, setQuoteDiagnosticsLoading] = useState(false)
+  const [quoteCacheClearing, setQuoteCacheClearing] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
   const [listError, setListError] = useState<string | null>(null)
   const [groupsError, setGroupsError] = useState<string | null>(null)
   const [quoteDiagnosticsError, setQuoteDiagnosticsError] = useState<string | null>(null)
+  const [quoteMaintenanceMessage, setQuoteMaintenanceMessage] = useState<string | null>(null)
   const selectedCode = selectedSecurity?.code ?? null
 
   useEffect(() => {
@@ -92,6 +95,7 @@ function App() {
     setChart(null)
     setQuoteDiagnostics(null)
     setQuoteDiagnosticsError(null)
+    setQuoteMaintenanceMessage(null)
     setGroupsLoading(true)
     setGroupsError(null)
     try {
@@ -114,6 +118,7 @@ function App() {
     setGroupsLoading(true)
     setQuoteDiagnostics(null)
     setQuoteDiagnosticsError(null)
+    setQuoteMaintenanceMessage(null)
     setGroupsError(null)
     try {
       const response = await retrySecurityQuotes(selectedSecurity.code)
@@ -151,6 +156,49 @@ function App() {
     }
   }
 
+  async function handleClearQuoteCache() {
+    if (!selectedSecurity) {
+      return
+    }
+    const confirmed = window.confirm(
+      `清空 ${selectedSecurity.code} ${selectedSecurity.name} 的行情缓存？这不会删除交易记录。`,
+    )
+    if (!confirmed) {
+      return
+    }
+
+    setQuoteCacheClearing(true)
+    setGroupsError(null)
+    setQuoteDiagnostics(null)
+    setQuoteDiagnosticsError(null)
+    setQuoteMaintenanceMessage(null)
+    try {
+      const response = await clearSecurityQuoteCache(selectedSecurity.code)
+      setSelectedSecurity(response.security)
+      setChart((current) =>
+        current
+          ? {
+              ...current,
+              security: response.security,
+              quote_status: response.quote_status,
+              quote_error: null,
+              quote_error_code: null,
+              quote_sources: [],
+              quotes: [],
+            }
+          : current,
+      )
+      setQuoteMaintenanceMessage(
+        `已清空 ${response.deleted_quotes} 条行情缓存，可重新获取行情。`,
+      )
+      setReloadToken((value) => value + 1)
+    } catch (caught) {
+      setGroupsError(caught instanceof Error ? caught.message : '行情缓存清理失败')
+    } finally {
+      setQuoteCacheClearing(false)
+    }
+  }
+
   return (
     <main className="app-shell">
       <ImportPanel
@@ -182,9 +230,12 @@ function App() {
           diagnostics={quoteDiagnostics}
           diagnosticsLoading={quoteDiagnosticsLoading}
           diagnosticsError={quoteDiagnosticsError}
+          maintenanceMessage={quoteMaintenanceMessage}
+          quoteCacheClearing={quoteCacheClearing}
           onOpenDetail={handleOpenDetail}
           onRetryQuotes={handleRetryQuotes}
           onRunDiagnostics={handleRunQuoteDiagnostics}
+          onClearQuoteCache={handleClearQuoteCache}
         />
       </section>
 

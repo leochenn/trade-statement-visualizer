@@ -1,5 +1,6 @@
 import type {
   ImportResponse,
+  QuoteCacheClearResponse,
   QuoteDiagnosticsResponse,
   SecurityFilters,
   SecurityChartResponse,
@@ -47,6 +48,15 @@ export async function retrySecurityQuotes(code: string): Promise<SecurityChartRe
   return request<SecurityChartResponse>(`/securities/${encodeURIComponent(code)}/quotes/retry`, {
     method: 'POST',
   })
+}
+
+export async function clearSecurityQuoteCache(code: string): Promise<QuoteCacheClearResponse> {
+  return request<QuoteCacheClearResponse>(
+    `/securities/${encodeURIComponent(code)}/quotes/cache`,
+    {
+      method: 'DELETE',
+    },
+  )
 }
 
 export async function getQuoteDiagnostics(): Promise<QuoteDiagnosticsResponse> {

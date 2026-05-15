@@ -5,7 +5,7 @@ from app.db.models import Security
 from app.db.session import get_db
 from app.quote_adapters.akshare_adapter import AkShareQuoteAdapter
 from app.quote_adapters.base import QuoteAdapter
-from app.schemas.quotes import DailyQuoteItem, SecurityChartResponse
+from app.schemas.quotes import DailyQuoteItem, QuoteCacheClearResponse, SecurityChartResponse
 from app.schemas.securities import (
     SecurityItem,
     TradeDetail,
@@ -105,6 +105,21 @@ def retry_security_quotes(
     if chart is None:
         raise HTTPException(status_code=404, detail="证券不存在")
     return _chart_response(chart)
+
+
+@router.delete("/{code}/quotes/cache", response_model=QuoteCacheClearResponse)
+def clear_security_quote_cache(
+    code: str,
+    db: Session = Depends(get_db),
+) -> QuoteCacheClearResponse:
+    result = QuoteService(db).clear_quote_cache(code)
+    if result is None:
+        raise HTTPException(status_code=404, detail="证券不存在")
+    return QuoteCacheClearResponse(
+        security=_security_item(result.security),
+        deleted_quotes=result.deleted_quotes,
+        quote_status=result.security.quote_status,
+    )
 
 
 def _security_item(security: Security) -> SecurityItem:

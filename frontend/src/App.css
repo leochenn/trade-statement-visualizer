@@ -181,6 +181,18 @@ h2 {
   color: #7a551a;
 }
 
+.quote-banner.maintenance {
+  border: 1px solid rgba(24, 33, 31, 0.14);
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--ink);
+}
+
+.quote-banner.maintenance.success {
+  border-color: rgba(13, 143, 111, 0.28);
+  background: rgba(13, 143, 111, 0.1);
+  color: #0b5f4b;
+}
+
 .quote-actions {
   display: flex;
   flex: 0 0 auto;

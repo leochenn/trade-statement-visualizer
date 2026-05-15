@@ -83,6 +83,45 @@ npm.cmd run lint
 npm.cmd run build
 ```
 
+## 数据维护
+
+默认数据库路径：
+
+```text
+backend/data/trade_visualizer.dev.sqlite3
+```
+
+备份前先停止后端，然后复制数据库文件，例如：
+
+```powershell
+Copy-Item backend\data\trade_visualizer.dev.sqlite3 backend\data\trade_visualizer.dev.backup-20260515-143000.sqlite3
+```
+
+恢复前同样先停止后端，再用备份文件替换当前数据库文件。不要在后端运行时直接覆盖数据库。
+
+新建空数据库时可运行 Alembic 迁移：
+
+```powershell
+cd backend
+$env:UV_CACHE_DIR = "$((Resolve-Path .).Path)\.uv-cache"
+uv run alembic upgrade head
+```
+
+如果已有数据库已经由当前版本应用创建，且表结构确认正常，可在备份后标记迁移基线：
+
+```powershell
+cd backend
+uv run alembic stamp head
+```
+
+单只证券行情缓存可以在前端清空，也可以调用：
+
+```powershell
+curl.exe -X DELETE http://127.0.0.1:8000/api/securities/002807/quotes/cache
+```
+
+该操作只删除指定证券的 K 线缓存，不删除交割单、交易记录或证券信息。
+
 ## 当前实现说明
 
 K 线图当前使用原生 SVG 实现。原因是开发时 npm registry 多次连接失败，无法稳定安装 ECharts。SVG 版本已满足 MVP 的日 K、聚合标记、点击明细和失败兜底；后续如果需要 tooltip、dataZoom 和更强的大数据量交互，可替换为 ECharts 封装。

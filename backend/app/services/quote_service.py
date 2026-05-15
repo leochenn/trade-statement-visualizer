@@ -4,7 +4,7 @@ import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.db.models import DailyQuote, Security
@@ -35,6 +35,12 @@ class SecurityChart:
     quote_sources: list[str]
     quotes: list[DailyQuote]
     markers: list[TradeGroup]
+
+
+@dataclass(frozen=True)
+class QuoteCacheClearResult:
+    security: Security
+    deleted_quotes: int
 
 
 class QuoteService:
@@ -74,6 +80,21 @@ class QuoteService:
         security.quote_status = "not_loaded"
         security.quote_error = None
         return self.get_chart(code, force_refresh=True)
+
+    def clear_quote_cache(self, code: str) -> QuoteCacheClearResult | None:
+        security = self.db.get(Security, code)
+        if security is None:
+            return None
+
+        result = self.db.execute(delete(DailyQuote).where(DailyQuote.security_code == code))
+        security.quote_status = "not_loaded"
+        security.quote_error = None
+        security.quote_fetched_until = None
+        self.db.commit()
+        return QuoteCacheClearResult(
+            security=security,
+            deleted_quotes=result.rowcount or 0,
+        )
 
     def _ensure_quotes(self, security: Security, *, force_refresh: bool) -> str | None:
         target_start = _date_to_text(

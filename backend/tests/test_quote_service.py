@@ -156,6 +156,62 @@ def test_quote_service_reads_legacy_and_provider_specific_sources(tmp_path) -> N
     assert [quote.trade_date for quote in chart.quotes] == ["20240305"]
 
 
+def test_quote_service_clear_quote_cache_resets_only_target_security(tmp_path) -> None:
+    db = _new_session(tmp_path)
+    _import_two_buy_rows(db, tmp_path)
+    target_security = db.get(Security, "002807")
+    target_security.quote_status = "failed"
+    target_security.quote_error = "previous failure"
+    target_security.quote_fetched_until = "20240308"
+    db.add(
+        Security(
+            code="600000",
+            name="浦发银行",
+            type="stock",
+            first_trade_date="20240306",
+            last_trade_date="20240306",
+            buy_count=1,
+            sell_count=0,
+            quote_status="cached",
+            quote_fetched_until="20240308",
+        )
+    )
+    db.add_all(
+        [
+            _quote("002807", "20240305"),
+            _quote("002807", "20240306"),
+            _quote("600000", "20240306"),
+        ]
+    )
+    db.commit()
+
+    result = QuoteService(db, adapter=_FakeQuoteAdapter([])).clear_quote_cache("002807")
+
+    assert result is not None
+    assert result.deleted_quotes == 2
+    assert target_security.quote_status == "not_loaded"
+    assert target_security.quote_error is None
+    assert target_security.quote_fetched_until is None
+    assert db.scalar(
+        select(func.count())
+        .select_from(DailyQuote)
+        .where(DailyQuote.security_code == "002807")
+    ) == 0
+    assert db.scalar(
+        select(func.count())
+        .select_from(DailyQuote)
+        .where(DailyQuote.security_code == "600000")
+    ) == 1
+
+
+def test_quote_service_clear_quote_cache_returns_none_for_missing_security(tmp_path) -> None:
+    db = _new_session(tmp_path)
+
+    result = QuoteService(db, adapter=_FakeQuoteAdapter([])).clear_quote_cache("999999")
+
+    assert result is None
+
+
 def _import_two_buy_rows(db, tmp_path) -> None:
     statement = write_statement_fixture(
         tmp_path / "statement.xls",
@@ -198,6 +254,19 @@ def _new_session(tmp_path):
 
 def _count_quotes(db) -> int:
     return db.scalar(select(func.count()).select_from(DailyQuote))
+
+
+def _quote(code: str, trade_date: str) -> DailyQuote:
+    return DailyQuote(
+        security_code=code,
+        trade_date=trade_date,
+        open="3.90",
+        high="4.01",
+        low="3.80",
+        close="3.95",
+        adjust_mode="none",
+        source="fake",
+    )
 
 
 class _FakeQuoteAdapter:

@@ -21,3 +21,9 @@ class SecurityChartResponse(BaseModel):
     quote_sources: list[str] = []
     quotes: list[DailyQuoteItem]
     markers: list[TradeGroupSummary]
+
+
+class QuoteCacheClearResponse(BaseModel):
+    security: SecurityItem
+    deleted_quotes: int
+    quote_status: str

@@ -74,6 +74,12 @@ export type SecurityChartResponse = {
   markers: TradeGroupSummary[]
 }
 
+export type QuoteCacheClearResponse = {
+  security: SecurityItem
+  deleted_quotes: number
+  quote_status: string
+}
+
 export type DnsDiagnosticItem = {
   host: string
   addresses: string[]
