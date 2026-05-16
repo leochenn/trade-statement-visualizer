@@ -77,6 +77,12 @@ test('filters securities, opens a chart, and shows trade details', async ({ page
   await expect(page.getByTestId('kline-info-panel')).toContainText('买入')
   await expect(page.getByTestId('kline-info-panel')).toContainText('笔数 2')
 
+  await page.getByTestId('kline-marker-20260510-buy').click()
+  await expect(page.getByTestId('trade-detail-dialog')).toBeVisible()
+  await expect(page.getByTestId('trade-detail-dialog')).toContainText('600000')
+  await page.getByTestId('trade-detail-close-button').click()
+  await expect(page.getByTestId('trade-detail-dialog')).toHaveCount(0)
+
   await page.getByTestId('kline-range-recent60').click()
   await expect(page.getByTestId('kline-visible-range')).toContainText(
     '2026-04-01 至 2026-05-30',

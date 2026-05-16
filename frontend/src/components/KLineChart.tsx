@@ -457,9 +457,11 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
                   onOpenDetail(marker)
                 }
               }}
+              onPointerDown={(event) => event.stopPropagation()}
               onPointerMove={() => showMarkerInfo(marker, quote, index)}
             >
               <circle className="marker-hit-target" cx={x} cy={y} r={isOverview ? '12' : '20'} />
