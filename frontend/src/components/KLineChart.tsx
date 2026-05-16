@@ -5,23 +5,15 @@ import type { DailyQuoteItem, TradeGroupSummary } from '../types'
 type KLineChartProps = {
   quotes: DailyQuoteItem[]
   markers: TradeGroupSummary[]
-  onOpenDetail: (group: TradeGroupSummary) => void
 }
 
 type RangeMode = 'all' | 'recent60' | 'recent120'
 
 type ActiveInfo =
   | {
-      kind: 'quote'
       index: number
       quote: DailyQuoteItem
       markers: TradeGroupSummary[]
-    }
-  | {
-      kind: 'marker'
-      index: number
-      marker: TradeGroupSummary
-      quote: DailyQuoteItem
     }
   | null
 
@@ -47,9 +39,9 @@ const rangeOptions: { mode: RangeMode; label: string }[] = [
   { mode: 'recent60', label: '最近 60' },
 ]
 
-export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
+export function KLineChart({ quotes, markers }: KLineChartProps) {
   const dragStateRef = useRef<DragState | null>(null)
-  const suppressMarkerClickRef = useRef(false)
+  const activeDateRef = useRef<string | null>(null)
   const [rangeMode, setRangeMode] = useState<RangeMode>('recent120')
   const [windowStart, setWindowStart] = useState(Number.MAX_SAFE_INTEGER)
   const [activeInfo, setActiveInfo] = useState<ActiveInfo>(null)
@@ -130,13 +122,13 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
     .join(' ')
 
   function handleRangeModeChange(nextMode: RangeMode) {
-    setActiveInfo(null)
+    clearActiveInfo()
     setRangeMode(nextMode)
     setWindowStart(getMaxWindowStart(nextMode, sortedQuotes.length))
   }
 
   function handleReturnToLatest() {
-    setActiveInfo(null)
+    clearActiveInfo()
     setWindowStart(maxWindowStart)
   }
 
@@ -173,7 +165,7 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
     if (!dragState.hasDragged) {
       dragState.hasDragged = true
       setIsPanning(true)
-      setActiveInfo(null)
+      clearActiveInfo()
     }
     setWindowStart(nextWindowStart)
     event.preventDefault()
@@ -188,12 +180,6 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
-    if (dragState.hasDragged) {
-      suppressMarkerClickRef.current = true
-      window.setTimeout(() => {
-        suppressMarkerClickRef.current = false
-      }, 150)
-    }
     dragStateRef.current = null
     setIsPanning(false)
   }
@@ -202,30 +188,25 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
     if (dragStateRef.current?.hasDragged) {
       return
     }
+    if (activeDateRef.current === quote.date) {
+      return
+    }
+    activeDateRef.current = quote.date
     setActiveInfo({
-      kind: 'quote',
       index,
       quote,
       markers: markersByDate.get(quote.date) ?? [],
     })
   }
 
-  function showMarkerInfo(marker: TradeGroupSummary, quote: DailyQuoteItem, index: number) {
-    if (dragStateRef.current?.hasDragged) {
-      return
-    }
-    setActiveInfo({
-      kind: 'marker',
-      index,
-      marker,
-      quote,
-    })
+  function clearActiveInfo() {
+    activeDateRef.current = null
+    setActiveInfo(null)
   }
 
   const defaultInfo =
     visibleQuotes.length > 0
       ? {
-          kind: 'quote' as const,
           index: visibleQuotes.length - 1,
           quote: visibleQuotes[visibleQuotes.length - 1],
           markers: markersByDate.get(visibleQuotes[visibleQuotes.length - 1].date) ?? [],
@@ -279,17 +260,13 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
 
       {displayInfo ? (
         <div className="kline-info-panel" data-testid="kline-info-panel">
-          {displayInfo.kind === 'quote' ? (
-            <QuoteInfoContent markers={displayInfo.markers} quote={displayInfo.quote} />
-          ) : (
-            <MarkerInfoContent marker={displayInfo.marker} quote={displayInfo.quote} />
-          )}
+          <QuoteInfoContent markers={displayInfo.markers} quote={displayInfo.quote} />
         </div>
       ) : null}
 
       <div
         className={`kline-chart-body${canPan ? ' can-pan' : ''}${isPanning ? ' panning' : ''}`}
-        onPointerLeave={() => setActiveInfo(null)}
+        onPointerLeave={clearActiveInfo}
       >
         <svg
           className="kline-svg"
@@ -404,6 +381,17 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
             <text className="axis-label volume-title" x={margin.left} y={volumeTop - 8}>
               成交量
             </text>
+            {displayInfo ? (
+              <text
+                className="axis-label volume-active-metrics"
+                data-testid="kline-volume-active-metrics"
+                x={margin.left + 48}
+                y={volumeTop - 8}
+              >
+                当前量 {formatNullable(displayInfo.quote.volume)} / 成交额{' '}
+                {formatNullable(displayInfo.quote.amount)}
+              </text>
+            ) : null}
             <text className="axis-label volume-label" x={width - margin.right + 10} y={volumeTop + 4}>
               {formatCompactNumber(maxVolume)}
             </text>
@@ -446,23 +434,7 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
               className={`trade-marker ${marker.side}${isOverview ? ' overview' : ''}`}
               data-testid={`kline-marker-${marker.date}-${marker.side}`}
               key={`${marker.date}-${marker.side}`}
-              role="button"
-              tabIndex={0}
-              onClick={() => {
-                if (suppressMarkerClickRef.current) {
-                  suppressMarkerClickRef.current = false
-                  return
-                }
-                onOpenDetail(marker)
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  onOpenDetail(marker)
-                }
-              }}
-              onPointerDown={(event) => event.stopPropagation()}
-              onPointerMove={() => showMarkerInfo(marker, quote, index)}
+              onPointerMove={() => showQuoteInfo(quote, index)}
             >
               <circle className="marker-hit-target" cx={x} cy={y} r={isOverview ? '12' : '20'} />
               <title>
@@ -507,40 +479,21 @@ function QuoteInfoContent({
     <>
       <strong>{formatDate(quote.date)}</strong>
       <div className="info-grid">
-        <span>开 {formatNullable(quote.open)}</span>
-        <span>高 {formatNullable(quote.high)}</span>
-        <span>低 {formatNullable(quote.low)}</span>
-        <span>收 {formatNullable(quote.close)}</span>
-        <span>量 {formatNullable(quote.volume)}</span>
-        <span>额 {formatNullable(quote.amount)}</span>
+        <span>开盘 {formatNullable(quote.open)}</span>
+        <span>收盘 {formatNullable(quote.close)}</span>
+        <span>最高 {formatNullable(quote.high)}</span>
+        <span>最低 {formatNullable(quote.low)}</span>
       </div>
       {markers.length ? (
         <div className="info-markers">
           {markers.map((marker) => (
-            <small key={`${marker.date}-${marker.side}`}>
-              {marker.side === 'buy' ? '买入' : '卖出'} {marker.count} 笔 / {marker.quantity}
+            <small className={marker.side} key={`${marker.date}-${marker.side}`}>
+              {marker.side === 'buy' ? 'B 买入' : 'S 卖出'} {marker.count} 笔 / 数量{' '}
+              {marker.quantity} / 均价 {formatAverageTradePrice(marker)}
             </small>
           ))}
         </div>
       ) : null}
-    </>
-  )
-}
-
-function MarkerInfoContent({ marker, quote }: { marker: TradeGroupSummary; quote: DailyQuoteItem }) {
-  return (
-    <>
-      <strong>
-        {formatDate(marker.date)} {marker.side === 'buy' ? '买入' : '卖出'}
-      </strong>
-      <div className="info-grid">
-        <span>笔数 {marker.count}</span>
-        <span>数量 {marker.quantity}</span>
-        <span>成交额 {marker.amount}</span>
-        <span>发生额 {marker.cash_amount}</span>
-        <span>费用 {marker.fees_total}</span>
-        <span>收 {formatNullable(quote.close)}</span>
-      </div>
     </>
   )
 }
@@ -582,6 +535,15 @@ function formatPrice(value: number) {
   return value.toFixed(value >= 100 ? 1 : 2)
 }
 
+function formatAverageTradePrice(marker: TradeGroupSummary) {
+  const amount = parseNumericText(marker.amount)
+  const quantity = parseNumericText(marker.quantity)
+  if (amount === null || quantity === null || quantity === 0) {
+    return '-'
+  }
+  return formatPrice(Math.abs(amount / quantity))
+}
+
 function formatCompactNumber(value: number) {
   if (!Number.isFinite(value) || value <= 0) {
     return '-'
@@ -600,4 +562,12 @@ function formatDate(value: string | undefined) {
     return value ?? ''
   }
   return `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6)}`
+}
+
+function parseNumericText(value: string | null | undefined) {
+  if (value === null || value === undefined || value.trim() === '') {
+    return null
+  }
+  const parsed = Number(value.replace(/,/g, ''))
+  return Number.isFinite(parsed) ? parsed : null
 }

@@ -181,7 +181,7 @@ export function TradeGroups({
       ) : null}
 
       {chart && chart.quotes.length > 0 ? (
-        <KLineChart quotes={chart.quotes} markers={chart.markers} onOpenDetail={onOpenDetail} />
+        <KLineChart quotes={chart.quotes} markers={chart.markers} />
       ) : null}
       {chart && chart.quotes.length === 0 && !loading ? (
         <div className="empty-state slim">

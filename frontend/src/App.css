@@ -481,6 +481,14 @@ h2 {
   color: var(--muted);
 }
 
+.info-markers small.buy {
+  color: var(--candle-up);
+}
+
+.info-markers small.sell {
+  color: var(--candle-down);
+}
+
 .kline-chart-body {
   position: relative;
 }
@@ -569,7 +577,7 @@ h2 {
 }
 
 .trade-marker {
-  cursor: pointer;
+  cursor: default;
   outline: none;
 }
 
@@ -624,6 +632,12 @@ h2 {
 
 .volume-title {
   font-weight: 700;
+}
+
+.volume-active-metrics {
+  fill: var(--gold);
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .volume-label {
