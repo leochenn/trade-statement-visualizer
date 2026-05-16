@@ -41,6 +41,25 @@ test('filters securities, opens a chart, and shows trade details', async ({ page
   await expect(page.getByTestId('kline-visible-range')).toContainText(
     '2026-01-31 至 2026-05-30',
   )
+  await expect(page.getByTestId('kline-info-panel')).toContainText('2026-05-30')
+  await expect(page.getByTestId('kline-volume-panel')).toBeVisible()
+  await expect(page.getByTestId('kline-volume-20260510')).toBeVisible()
+  await expect(page.getByTestId('kline-marker-label-20260510-buy')).toContainText('B')
+  await expect(page.getByTestId('kline-marker-label-20260514-sell')).toContainText('S')
+  await expect(async () => {
+    const chartUserSelect = await page
+      .getByTestId('kline-chart')
+      .evaluate((node) => getComputedStyle(node).userSelect)
+    const buyFill = await page
+      .getByTestId('kline-marker-label-20260510-buy')
+      .evaluate((node) => getComputedStyle(node).fill)
+    const sellFill = await page
+      .getByTestId('kline-marker-label-20260514-sell')
+      .evaluate((node) => getComputedStyle(node).fill)
+    expect(chartUserSelect).toBe('none')
+    expect(buyFill).toBe('rgb(184, 70, 46)')
+    expect(sellFill).toBe('rgb(13, 143, 111)')
+  }).toPass()
 
   await page.getByTestId('kline-candle-20260510').hover()
   await expect(async () => {
@@ -49,34 +68,51 @@ test('filters securities, opens a chart, and shows trade details', async ({ page
       .evaluate((node) => getComputedStyle(node).fill)
     expect(transparentSvgFills).toContain(candleHitFill)
   }).toPass()
-  await expect(page.getByTestId('kline-tooltip')).toContainText('2026-05-10')
-  await expect(page.getByTestId('kline-tooltip')).toContainText('开')
+  await expect(page.getByTestId('kline-info-panel')).toContainText('2026-05-10')
+  await expect(page.getByTestId('kline-info-panel')).toContainText('开')
+  await expect(page.getByTestId('kline-crosshair')).toBeVisible()
+  await expect(page.getByTestId('kline-tooltip')).toHaveCount(0)
 
   await page.getByTestId('kline-marker-20260510-buy').hover()
-  await expect(page.getByTestId('kline-tooltip')).toContainText('买入')
-  await expect(page.getByTestId('kline-tooltip')).toContainText('笔数 2')
+  await expect(page.getByTestId('kline-info-panel')).toContainText('买入')
+  await expect(page.getByTestId('kline-info-panel')).toContainText('笔数 2')
 
   await page.getByTestId('kline-range-recent60').click()
   await expect(page.getByTestId('kline-visible-range')).toContainText(
     '2026-04-01 至 2026-05-30',
   )
+  await expect(page.getByTestId('kline-window-status')).toContainText('窗口 91-150 / 150')
+  await expect(page.getByTestId('kline-window-slider')).toHaveCount(0)
 
-  await page.getByTestId('kline-window-slider').evaluate((input) => {
-    const slider = input as HTMLInputElement
-    const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
-    valueSetter?.call(slider, '0')
-    slider.dispatchEvent(new Event('input', { bubbles: true }))
-    slider.dispatchEvent(new Event('change', { bubbles: true }))
-  })
+  const panBox = await page.getByTestId('kline-pan-surface').boundingBox()
+  expect(panBox).not.toBeNull()
+  if (!panBox) {
+    throw new Error('K line pan surface was not measurable')
+  }
+  const dragY = panBox.y + panBox.height * 0.45
+  const dragStartX = panBox.x + panBox.width * 0.55
+  await page.mouse.move(dragStartX, dragY)
+  await page.mouse.down()
+  await page.mouse.move(dragStartX + 220, dragY, { steps: 12 })
+  await page.mouse.up()
+
+  await expect(page.getByTestId('kline-latest-button')).toBeVisible()
+  await expect(page.getByTestId('kline-window-status')).not.toContainText('窗口 91-150 / 150')
+
+  await page.getByTestId('kline-latest-button').click()
   await expect(page.getByTestId('kline-visible-range')).toContainText(
-    '2026-01-01 至 2026-03-01',
+    '2026-04-01 至 2026-05-30',
   )
+  await expect(page.getByTestId('kline-window-status')).toContainText('窗口 91-150 / 150')
+  await expect(page.getByTestId('kline-latest-button')).toHaveCount(0)
 
   await page.getByTestId('kline-range-all').click()
   await expect(page.getByTestId('kline-visible-range')).toContainText(
     '2026-01-01 至 2026-05-30',
   )
+  await expect(page.getByTestId('kline-window-status')).toHaveCount(0)
   await expect(page.getByTestId('kline-overview-line')).toBeVisible()
+  await expect(page.getByTestId('kline-volume-panel')).toBeVisible()
   await expect(async () => {
     const overviewHitFill = await page
       .getByTestId('kline-overview-hit-20260101')

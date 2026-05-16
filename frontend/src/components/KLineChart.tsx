@@ -10,29 +10,37 @@ type KLineChartProps = {
 
 type RangeMode = 'all' | 'recent60' | 'recent120'
 
-type TooltipState =
+type ActiveInfo =
   | {
       kind: 'quote'
-      x: number
-      y: number
-      containerWidth: number
-      containerHeight: number
+      index: number
       quote: DailyQuoteItem
       markers: TradeGroupSummary[]
     }
   | {
       kind: 'marker'
-      x: number
-      y: number
-      containerWidth: number
-      containerHeight: number
+      index: number
       marker: TradeGroupSummary
+      quote: DailyQuoteItem
     }
   | null
 
+type DragState = {
+  pointerId: number
+  startX: number
+  startWindowStart: number
+  hasDragged: boolean
+}
+
 const width = 920
-const height = 420
+const height = 500
 const margin = { top: 28, right: 70, bottom: 42, left: 60 }
+const pricePlotHeight = 316
+const plotGap = 28
+const volumePlotHeight = height - margin.top - pricePlotHeight - plotGap - margin.bottom
+const priceBottom = margin.top + pricePlotHeight
+const volumeTop = priceBottom + plotGap
+const volumeBottom = volumeTop + volumePlotHeight
 const rangeOptions: { mode: RangeMode; label: string }[] = [
   { mode: 'all', label: '全部' },
   { mode: 'recent120', label: '最近 120' },
@@ -40,10 +48,12 @@ const rangeOptions: { mode: RangeMode; label: string }[] = [
 ]
 
 export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
-  const chartBodyRef = useRef<HTMLDivElement | null>(null)
+  const dragStateRef = useRef<DragState | null>(null)
+  const suppressMarkerClickRef = useRef(false)
   const [rangeMode, setRangeMode] = useState<RangeMode>('recent120')
   const [windowStart, setWindowStart] = useState(Number.MAX_SAFE_INTEGER)
-  const [tooltip, setTooltip] = useState<TooltipState>(null)
+  const [activeInfo, setActiveInfo] = useState<ActiveInfo>(null)
+  const [isPanning, setIsPanning] = useState(false)
   const sortedQuotes = useMemo(
     () => [...quotes].sort((left, right) => left.date.localeCompare(right.date)),
     [quotes],
@@ -62,6 +72,7 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
   const currentWindowStart = rangeMode === 'all' ? 0 : clamp(windowStart, 0, maxWindowStart)
   const visibleQuotes = sortedQuotes.slice(currentWindowStart, currentWindowStart + visibleCount)
   const isOverview = rangeMode === 'all'
+  const canPan = rangeMode !== 'all' && maxWindowStart > 0
 
   if (sortedQuotes.length === 0) {
     return null
@@ -81,18 +92,24 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
   const minPrice = minValue - padding
   const maxPrice = maxValue + padding
   const plotWidth = width - margin.left - margin.right
-  const plotHeight = height - margin.top - margin.bottom
   const step = plotWidth / Math.max(visibleQuotes.length, 1)
   const candleWidth = Math.max(4, Math.min(14, step * 0.54))
+  const volumeBarWidth = Math.max(1, Math.min(10, step * 0.62))
   const quoteIndexByDate = new Map(visibleQuotes.map((quote, index) => [quote.date, index]))
   const ticks = Array.from({ length: 5 }, (_, index) => minPrice + ((maxPrice - minPrice) * index) / 4)
+  const maxVolume = Math.max(...visibleQuotes.map((quote) => toNumber(quote.volume)), 0)
+  const volumeScaleMax = maxVolume > 0 ? maxVolume : 1
 
   function xForIndex(index: number) {
     return margin.left + step * index + step / 2
   }
 
   function yForPrice(price: number) {
-    return margin.top + ((maxPrice - price) / (maxPrice - minPrice)) * plotHeight
+    return margin.top + ((maxPrice - price) / (maxPrice - minPrice)) * pricePlotHeight
+  }
+
+  function yForVolume(volume: number) {
+    return volumeBottom - (volume / volumeScaleMax) * volumePlotHeight
   }
 
   const plottedMarkers = markers.flatMap((marker) => {
@@ -103,7 +120,7 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
     const quote = visibleQuotes[index]
     const price = marker.side === 'buy' ? toNumber(quote.low) : toNumber(quote.high)
     const yOffset = marker.side === 'buy' ? 18 : -18
-    return [{ marker, x: xForIndex(index), y: yForPrice(price) + yOffset }]
+    return [{ marker, quote, index, x: xForIndex(index), y: yForPrice(price) + yOffset }]
   })
   const closePath = visibleQuotes
     .map(
@@ -113,54 +130,110 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
     .join(' ')
 
   function handleRangeModeChange(nextMode: RangeMode) {
-    setTooltip(null)
+    setActiveInfo(null)
     setRangeMode(nextMode)
     setWindowStart(getMaxWindowStart(nextMode, sortedQuotes.length))
   }
 
-  function handleWindowStartChange(value: string) {
-    setTooltip(null)
-    setWindowStart(clamp(Number(value), 0, maxWindowStart))
+  function handleReturnToLatest() {
+    setActiveInfo(null)
+    setWindowStart(maxWindowStart)
   }
 
-  function showQuoteTooltip(event: ReactPointerEvent<Element>, quote: DailyQuoteItem) {
-    const position = relativePointerPosition(event)
-    setTooltip({
+  function handlePanStart(event: ReactPointerEvent<SVGSVGElement>) {
+    if (!canPan || event.button !== 0) {
+      return
+    }
+    event.preventDefault()
+    dragStateRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startWindowStart: currentWindowStart,
+      hasDragged: false,
+    }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  function handlePanMove(event: ReactPointerEvent<SVGSVGElement>) {
+    const dragState = dragStateRef.current
+    if (!dragState || dragState.pointerId !== event.pointerId) {
+      return
+    }
+
+    const deltaX = event.clientX - dragState.startX
+    if (!dragState.hasDragged && Math.abs(deltaX) < 6) {
+      return
+    }
+
+    const nextWindowStart = clamp(
+      dragState.startWindowStart - Math.round(deltaX / Math.max(step, 1)),
+      0,
+      maxWindowStart,
+    )
+    if (!dragState.hasDragged) {
+      dragState.hasDragged = true
+      setIsPanning(true)
+      setActiveInfo(null)
+    }
+    setWindowStart(nextWindowStart)
+    event.preventDefault()
+  }
+
+  function handlePanEnd(event: ReactPointerEvent<SVGSVGElement>) {
+    const dragState = dragStateRef.current
+    if (!dragState || dragState.pointerId !== event.pointerId) {
+      return
+    }
+
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    if (dragState.hasDragged) {
+      suppressMarkerClickRef.current = true
+      window.setTimeout(() => {
+        suppressMarkerClickRef.current = false
+      }, 150)
+    }
+    dragStateRef.current = null
+    setIsPanning(false)
+  }
+
+  function showQuoteInfo(quote: DailyQuoteItem, index: number) {
+    if (dragStateRef.current?.hasDragged) {
+      return
+    }
+    setActiveInfo({
       kind: 'quote',
-      ...position,
+      index,
       quote,
       markers: markersByDate.get(quote.date) ?? [],
     })
   }
 
-  function showMarkerTooltip(event: ReactPointerEvent<Element>, marker: TradeGroupSummary) {
-    const position = relativePointerPosition(event)
-    setTooltip({
+  function showMarkerInfo(marker: TradeGroupSummary, quote: DailyQuoteItem, index: number) {
+    if (dragStateRef.current?.hasDragged) {
+      return
+    }
+    setActiveInfo({
       kind: 'marker',
-      ...position,
+      index,
       marker,
+      quote,
     })
   }
 
-  function relativePointerPosition(event: ReactPointerEvent<Element>) {
-    const bounds = chartBodyRef.current?.getBoundingClientRect()
-    if (!bounds) {
-      return {
-        x: event.clientX,
-        y: event.clientY,
-        containerWidth: width,
-        containerHeight: height,
-      }
-    }
-    return {
-      x: event.clientX - bounds.left,
-      y: event.clientY - bounds.top,
-      containerWidth: bounds.width,
-      containerHeight: bounds.height,
-    }
-  }
-
-  const tooltipStyle = tooltip ? getTooltipStyle(tooltip) : undefined
+  const defaultInfo =
+    visibleQuotes.length > 0
+      ? {
+          kind: 'quote' as const,
+          index: visibleQuotes.length - 1,
+          quote: visibleQuotes[visibleQuotes.length - 1],
+          markers: markersByDate.get(visibleQuotes[visibleQuotes.length - 1].date) ?? [],
+        }
+      : null
+  const displayInfo = activeInfo ?? defaultInfo
+  const activeIndex = activeInfo?.index
+  const activeX = activeIndex === undefined ? null : xForIndex(activeIndex)
 
   return (
     <div className="kline-card" data-testid="kline-chart">
@@ -186,43 +259,69 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
         </div>
       </div>
 
-      {rangeMode !== 'all' && maxWindowStart > 0 ? (
-        <div className="kline-range-control">
-          <input
-            aria-label="K 线窗口起点"
-            data-testid="kline-window-slider"
-            max={maxWindowStart}
-            min={0}
-            onChange={(event) => handleWindowStartChange(event.target.value)}
-            type="range"
-            value={currentWindowStart}
-          />
-          <small>
+      {canPan ? (
+        <div className="kline-window-tools">
+          <small data-testid="kline-window-status">
             窗口 {currentWindowStart + 1}-{currentWindowStart + visibleQuotes.length} /{' '}
             {sortedQuotes.length}
           </small>
+          {currentWindowStart < maxWindowStart ? (
+            <button
+              data-testid="kline-latest-button"
+              type="button"
+              onClick={handleReturnToLatest}
+            >
+              回到最新
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {displayInfo ? (
+        <div className="kline-info-panel" data-testid="kline-info-panel">
+          {displayInfo.kind === 'quote' ? (
+            <QuoteInfoContent markers={displayInfo.markers} quote={displayInfo.quote} />
+          ) : (
+            <MarkerInfoContent marker={displayInfo.marker} quote={displayInfo.quote} />
+          )}
         </div>
       ) : null}
 
       <div
-        className="kline-chart-body"
-        ref={chartBodyRef}
-        onPointerLeave={() => setTooltip(null)}
+        className={`kline-chart-body${canPan ? ' can-pan' : ''}${isPanning ? ' panning' : ''}`}
+        onPointerLeave={() => setActiveInfo(null)}
       >
-        <svg className="kline-svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="K 线图">
+        <svg
+          className="kline-svg"
+          data-testid="kline-pan-surface"
+          viewBox={`0 0 ${width} ${height}`}
+          role="img"
+          aria-label="K 线图"
+          onPointerDown={handlePanStart}
+          onPointerMove={handlePanMove}
+          onPointerUp={handlePanEnd}
+          onPointerCancel={handlePanEnd}
+        >
           <line
             className="axis-line"
             x1={margin.left}
-            y1={height - margin.bottom}
+            y1={priceBottom}
             x2={width - margin.right}
-            y2={height - margin.bottom}
+            y2={priceBottom}
           />
           <line
             className="axis-line"
             x1={margin.left}
             y1={margin.top}
             x2={margin.left}
-            y2={height - margin.bottom}
+            y2={volumeBottom}
+          />
+          <line
+            className="axis-line"
+            x1={margin.left}
+            y1={volumeBottom}
+            x2={width - margin.right}
+            y2={volumeBottom}
           />
 
           {ticks.map((tick) => {
@@ -257,8 +356,8 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
                     x={x - hitWidth / 2}
                     y={margin.top}
                     width={hitWidth}
-                    height={plotHeight}
-                    onPointerMove={(event) => showQuoteTooltip(event, quote)}
+                    height={volumeBottom - margin.top}
+                    onPointerMove={() => showQuoteInfo(quote, index)}
                   />
                 )
               })}
@@ -276,9 +375,9 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
               const hitWidth = Math.max(candleWidth, Math.min(step, 18), 8)
               return (
                 <g
-                  className={`candle ${direction}`}
+                  className={`candle ${direction}${activeIndex === index ? ' active' : ''}`}
                   key={quote.date}
-                  onPointerMove={(event) => showQuoteTooltip(event, quote)}
+                  onPointerMove={() => showQuoteInfo(quote, index)}
                 >
                   <rect
                     className="candle-hit-target"
@@ -286,7 +385,7 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
                     x={x - hitWidth / 2}
                     y={margin.top}
                     width={hitWidth}
-                    height={plotHeight}
+                    height={volumeBottom - margin.top}
                   />
                   <line x1={x} y1={yForPrice(high)} x2={x} y2={yForPrice(low)} />
                   <rect
@@ -301,38 +400,81 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
             })
           )}
 
-          {plottedMarkers.map(({ marker, x, y }) => (
+          <g className="volume-layer" data-testid="kline-volume-panel">
+            <text className="axis-label volume-title" x={margin.left} y={volumeTop - 8}>
+              成交量
+            </text>
+            <text className="axis-label volume-label" x={width - margin.right + 10} y={volumeTop + 4}>
+              {formatCompactNumber(maxVolume)}
+            </text>
+            {visibleQuotes.map((quote, index) => {
+              const open = toNumber(quote.open)
+              const close = toNumber(quote.close)
+              const volume = toNumber(quote.volume)
+              const y = yForVolume(volume)
+              const direction = close >= open ? 'up' : 'down'
+              return (
+                <rect
+                  className={`volume-bar ${direction}${activeIndex === index ? ' active' : ''}`}
+                  data-testid={`kline-volume-${quote.date}`}
+                  key={quote.date}
+                  x={xForIndex(index) - volumeBarWidth / 2}
+                  y={y}
+                  width={volumeBarWidth}
+                  height={Math.max(1, volumeBottom - y)}
+                />
+              )
+            })}
+          </g>
+
+          {activeX !== null ? (
+            <rect
+              className="kline-crosshair"
+              data-testid="kline-crosshair"
+              x={activeX - 0.5}
+              y={margin.top}
+              width="1"
+              height={volumeBottom - margin.top}
+            />
+          ) : null}
+
+          {plottedMarkers.map(({ marker, quote, index, x, y }) => (
             <g
               aria-label={`${formatDate(marker.date)} ${marker.side === 'buy' ? '买入' : '卖出'} ${
                 marker.count
               } 笔`}
-              className={`trade-marker ${marker.side}`}
+              className={`trade-marker ${marker.side}${isOverview ? ' overview' : ''}`}
               data-testid={`kline-marker-${marker.date}-${marker.side}`}
               key={`${marker.date}-${marker.side}`}
               role="button"
               tabIndex={0}
-              onClick={() => onOpenDetail(marker)}
+              onClick={() => {
+                if (suppressMarkerClickRef.current) {
+                  suppressMarkerClickRef.current = false
+                  return
+                }
+                onOpenDetail(marker)
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
                   onOpenDetail(marker)
                 }
               }}
-              onPointerMove={(event) => showMarkerTooltip(event, marker)}
+              onPointerMove={() => showMarkerInfo(marker, quote, index)}
             >
-              {isOverview ? (
-                <circle className={`overview-event-dot ${marker.side}`} cx={x} cy={y} r="3.5" />
-              ) : null}
               <circle className="marker-hit-target" cx={x} cy={y} r={isOverview ? '12' : '20'} />
               <title>
                 {formatDate(marker.date)} {marker.side === 'buy' ? '买入' : '卖出'} {marker.count}{' '}
                 笔
               </title>
-              {!isOverview && marker.side === 'buy' ? (
-                <polygon points={`${x},${y - 10} ${x - 9},${y + 8} ${x + 9},${y + 8}`} />
-              ) : null}
-              {!isOverview && marker.side === 'sell' ? (
-                <polygon points={`${x},${y + 10} ${x - 9},${y - 8} ${x + 9},${y - 8}`} />
-              ) : null}
+              <text
+                className="marker-label"
+                data-testid={`kline-marker-label-${marker.date}-${marker.side}`}
+                x={x}
+                y={y}
+              >
+                {marker.side === 'buy' ? 'B' : 'S'}
+              </text>
             </g>
           ))}
 
@@ -347,22 +489,12 @@ export function KLineChart({ quotes, markers, onOpenDetail }: KLineChartProps) {
             </>
           ) : null}
         </svg>
-
-        {tooltip ? (
-          <div className="kline-tooltip" data-testid="kline-tooltip" style={tooltipStyle}>
-            {tooltip.kind === 'quote' ? (
-              <QuoteTooltipContent markers={tooltip.markers} quote={tooltip.quote} />
-            ) : (
-              <MarkerTooltipContent marker={tooltip.marker} />
-            )}
-          </div>
-        ) : null}
       </div>
     </div>
   )
 }
 
-function QuoteTooltipContent({
+function QuoteInfoContent({
   quote,
   markers,
 }: {
@@ -372,7 +504,7 @@ function QuoteTooltipContent({
   return (
     <>
       <strong>{formatDate(quote.date)}</strong>
-      <div className="tooltip-grid">
+      <div className="info-grid">
         <span>开 {formatNullable(quote.open)}</span>
         <span>高 {formatNullable(quote.high)}</span>
         <span>低 {formatNullable(quote.low)}</span>
@@ -381,7 +513,7 @@ function QuoteTooltipContent({
         <span>额 {formatNullable(quote.amount)}</span>
       </div>
       {markers.length ? (
-        <div className="tooltip-markers">
+        <div className="info-markers">
           {markers.map((marker) => (
             <small key={`${marker.date}-${marker.side}`}>
               {marker.side === 'buy' ? '买入' : '卖出'} {marker.count} 笔 / {marker.quantity}
@@ -393,18 +525,19 @@ function QuoteTooltipContent({
   )
 }
 
-function MarkerTooltipContent({ marker }: { marker: TradeGroupSummary }) {
+function MarkerInfoContent({ marker, quote }: { marker: TradeGroupSummary; quote: DailyQuoteItem }) {
   return (
     <>
       <strong>
         {formatDate(marker.date)} {marker.side === 'buy' ? '买入' : '卖出'}
       </strong>
-      <div className="tooltip-grid">
+      <div className="info-grid">
         <span>笔数 {marker.count}</span>
         <span>数量 {marker.quantity}</span>
         <span>成交额 {marker.amount}</span>
         <span>发生额 {marker.cash_amount}</span>
         <span>费用 {marker.fees_total}</span>
+        <span>收 {formatNullable(quote.close)}</span>
       </div>
     </>
   )
@@ -424,22 +557,6 @@ function getMaxWindowStart(mode: RangeMode, quoteCount: number) {
   return Math.max(quoteCount - getVisibleCount(mode, quoteCount), 0)
 }
 
-function getTooltipStyle(tooltip: Exclude<TooltipState, null>) {
-  const tooltipWidth = tooltip.kind === 'quote' ? 270 : 250
-  const tooltipHeight = tooltip.kind === 'quote' ? 148 : 126
-  const left = Math.min(tooltip.x + 14, Math.max(8, tooltip.containerWidth - tooltipWidth - 8))
-  const top = clamp(
-    tooltip.y - tooltipHeight / 2,
-    8,
-    Math.max(8, tooltip.containerHeight - tooltipHeight - 8),
-  )
-  return {
-    left,
-    top,
-    width: tooltipWidth,
-  }
-}
-
 function clamp(value: number, min: number, max: number) {
   if (!Number.isFinite(value)) {
     return min
@@ -447,20 +564,33 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max)
 }
 
-function formatNullable(value: string | null) {
-  if (value === null || value === '') {
+function formatNullable(value: string | null | undefined) {
+  if (value === null || value === undefined || value === '') {
     return '-'
   }
   return value
 }
 
-function toNumber(value: string) {
+function toNumber(value: string | null | undefined) {
   const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed : 0
 }
 
 function formatPrice(value: number) {
   return value.toFixed(value >= 100 ? 1 : 2)
+}
+
+function formatCompactNumber(value: number) {
+  if (!Number.isFinite(value) || value <= 0) {
+    return '-'
+  }
+  if (value >= 100000000) {
+    return `${(value / 100000000).toFixed(1)}亿`
+  }
+  if (value >= 10000) {
+    return `${(value / 10000).toFixed(1)}万`
+  }
+  return Math.round(value).toLocaleString('zh-CN')
 }
 
 function formatDate(value: string | undefined) {
