@@ -16,6 +16,7 @@ if errorlevel 1 (
 for /f "tokens=5" %%P in ('netstat -ano ^| findstr /R /C:":%BACKEND_PORT% .*LISTENING"') do (
   echo Port %BACKEND_PORT% is already in use by process %%P.
   echo Please stop the existing backend process first, or run uvicorn manually with another port.
+  echo You can run stop-backend.bat to inspect and optionally stop the process using this port.
   pause
   exit /b 1
 )

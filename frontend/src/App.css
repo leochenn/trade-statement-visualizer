@@ -376,16 +376,65 @@ h2 {
     rgba(255, 255, 255, 0.58);
 }
 
-.kline-title {
+.kline-toolbar {
   display: flex;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 12px;
+  align-items: start;
+}
+
+.kline-title {
+  display: grid;
+  gap: 4px;
   color: var(--muted);
 }
 
 .kline-title strong {
   color: var(--ink);
+}
+
+.kline-range-buttons {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.kline-range-buttons button {
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.58);
+  color: var(--ink);
+}
+
+.kline-range-buttons button.active {
+  border-color: rgba(13, 143, 111, 0.42);
+  background: rgba(13, 143, 111, 0.12);
+  color: #0b5f4b;
+}
+
+.kline-range-control {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.kline-range-control input {
+  width: 100%;
+}
+
+.kline-range-control small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.kline-chart-body {
+  position: relative;
 }
 
 .kline-svg {
@@ -423,27 +472,45 @@ h2 {
   stroke-width: 1.5;
 }
 
+.candle-hit-target {
+  fill: transparent;
+  stroke: transparent;
+  pointer-events: all;
+}
+
 .candle.up line,
-.candle.up rect {
+.candle.up rect:not(.candle-hit-target) {
   stroke: var(--candle-up);
 }
 
-.candle.up rect {
+.candle.up rect:not(.candle-hit-target) {
   fill: rgba(184, 70, 46, 0.18);
 }
 
 .candle.down line,
-.candle.down rect {
+.candle.down rect:not(.candle-hit-target) {
   stroke: var(--candle-down);
 }
 
-.candle.down rect {
+.candle.down rect:not(.candle-hit-target) {
   fill: rgba(13, 143, 111, 0.18);
+}
+
+.candle .candle-hit-target {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 0;
 }
 
 .trade-marker {
   cursor: pointer;
   outline: none;
+}
+
+.marker-hit-target {
+  fill: transparent;
+  stroke: transparent;
+  pointer-events: all;
 }
 
 .trade-marker polygon {
@@ -464,6 +531,74 @@ h2 {
 
 .trade-marker.sell polygon {
   fill: var(--sell);
+}
+
+.overview-close-line {
+  fill: none;
+  stroke: rgba(24, 33, 31, 0.68);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.overview-hit-target {
+  fill: transparent;
+  stroke: transparent;
+  pointer-events: all;
+}
+
+.overview-event-dot {
+  stroke: #fffaf0;
+  stroke-width: 1.6;
+  pointer-events: none;
+}
+
+.overview-event-dot.buy {
+  fill: var(--buy);
+}
+
+.overview-event-dot.sell {
+  fill: var(--sell);
+}
+
+.kline-tooltip {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(24, 33, 31, 0.18);
+  border-radius: 12px;
+  background: rgba(255, 250, 240, 0.96);
+  box-shadow: 0 16px 36px rgba(54, 42, 22, 0.18);
+  color: var(--ink);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.kline-tooltip strong {
+  font-size: 14px;
+}
+
+.tooltip-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+}
+
+.tooltip-grid span,
+.tooltip-markers small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tooltip-markers {
+  display: grid;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
 }
 
 .group-list {
@@ -578,6 +713,23 @@ h2 {
 
   .quote-actions {
     justify-content: flex-start;
+  }
+
+  .kline-toolbar,
+  .kline-range-control {
+    grid-template-columns: 1fr;
+  }
+
+  .kline-toolbar {
+    display: grid;
+  }
+
+  .kline-range-buttons {
+    justify-content: flex-start;
+  }
+
+  .kline-range-control small {
+    white-space: normal;
   }
 
   .diagnostic-row {

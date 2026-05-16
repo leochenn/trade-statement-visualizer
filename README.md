@@ -10,7 +10,7 @@
 - 前端支持文件上传、证券搜索筛选、交易聚合列表和逐笔明细弹窗。
 - 后端按需调用 AkShare 获取不复权日 K，优先使用东方财富，股票和 ETF 支持新浪 fallback，并写入本地 SQLite 缓存。
 - 后端记录并返回实际行情来源，例如 `akshare:eastmoney`、`akshare:sina`。
-- 前端显示 K 线、买入 / 卖出聚合标记、行情失败提示、重试入口和行情诊断结果。
+- 前端显示默认最近 120 根 K 线、全量概览线、买入 / 卖出聚合标记、K 线 tooltip、轻量区间窗口、行情失败提示、重试入口和行情诊断结果。
 
 ## 隐私边界
 
@@ -38,6 +38,8 @@ uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```powershell
 curl.exe http://127.0.0.1:8000/api/health
 ```
+
+如果 `start-backend.bat` 提示 `Port 8000 is already in use`，可运行根目录的 `stop-backend.bat` 查看占用进程，并在确认后释放端口。
 
 行情网络诊断：
 
@@ -84,7 +86,7 @@ npm.cmd run build
 npm.cmd run test:e2e
 ```
 
-`test:e2e` 会临时启动 Vite 到 `127.0.0.1:5175`，使用 mock API 覆盖导入、筛选、选择证券、行情失败诊断、清空缓存和成交明细弹窗等关键路径，不依赖真实后端或外部行情网络。默认使用本机 Edge；如需改用 Chrome，可设置：
+`test:e2e` 默认从 `127.0.0.1:5175` 开始寻找可用端口临时启动 Vite；如设置 `E2E_PORT`，则使用指定端口。测试使用 mock API 覆盖导入、筛选、选择证券、K 线 tooltip、区间窗口、行情失败诊断、清空缓存和成交明细弹窗等关键路径，不依赖真实后端或外部行情网络。默认使用本机 Edge；如需改用 Chrome，可设置：
 
 ```powershell
 $env:PLAYWRIGHT_BROWSER_CHANNEL = "chrome"
@@ -132,6 +134,6 @@ curl.exe -X DELETE http://127.0.0.1:8000/api/securities/002807/quotes/cache
 
 ## 当前实现说明
 
-K 线图当前使用原生 SVG 实现。原因是开发时 npm registry 多次连接失败，无法稳定安装 ECharts。SVG 版本已满足 MVP 的日 K、聚合标记、点击明细和失败兜底；后续如果需要 tooltip、dataZoom 和更强的大数据量交互，可替换为 ECharts 封装。
+K 线图当前使用原生 SVG 实现。SVG 版本已支持日 K、聚合标记、点击明细、hover tooltip、默认最近 120、最近 60 / 最近 120 滑动窗口、全部概览线和失败兜底；后续如果需要 ECharts dataZoom、复杂坐标联动或更强的大数据量交互，可再评估替换为 ECharts 封装。
 
 行情失败时，后端会返回友好的错误分类，并可通过诊断接口检查东方财富 / 新浪相关域名的 DNS 解析和基础连通性。诊断只访问行情域名，不上传交割单或交易明细。

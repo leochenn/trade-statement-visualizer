@@ -1,9 +1,11 @@
 import { spawn } from 'node:child_process'
 import http from 'node:http'
+import net from 'node:net'
 import process from 'node:process'
 
 const host = '127.0.0.1'
-const port = Number(process.env.E2E_PORT ?? '5175')
+const preferredPort = Number(process.env.E2E_PORT ?? '5175')
+const port = process.env.E2E_PORT ? preferredPort : await findAvailablePort(preferredPort)
 const baseURL = `http://${host}:${port}`
 const forwardedArgs = process.argv.slice(2)
 
@@ -80,6 +82,26 @@ function canConnect(url) {
       request.destroy()
       resolve(false)
     })
+  })
+}
+
+async function findAvailablePort(startPort) {
+  for (let candidate = startPort; candidate < startPort + 20; candidate += 1) {
+    if (await isPortAvailable(candidate)) {
+      return candidate
+    }
+  }
+  throw new Error(`No available E2E port found from ${startPort} to ${startPort + 19}`)
+}
+
+function isPortAvailable(portToCheck) {
+  return new Promise((resolve) => {
+    const server = net.createServer()
+    server.once('error', () => resolve(false))
+    server.once('listening', () => {
+      server.close(() => resolve(true))
+    })
+    server.listen(portToCheck, host)
   })
 }
 

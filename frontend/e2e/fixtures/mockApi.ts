@@ -25,13 +25,13 @@ const baseSecurities: SecurityItem[] = [
     code: '600000',
     name: 'Alpha Bank',
     type: 'stock',
-    first_trade_date: '20260510',
-    last_trade_date: '20260514',
+    first_trade_date: '20260101',
+    last_trade_date: '20260530',
     buy_count: 2,
     sell_count: 1,
     quote_status: 'cached',
     quote_error: null,
-    quote_fetched_until: '20260514',
+    quote_fetched_until: '20260530',
   },
   {
     code: '510300',
@@ -59,44 +59,7 @@ const baseSecurities: SecurityItem[] = [
   },
 ]
 
-const quotes: DailyQuoteItem[] = [
-  {
-    date: '20260510',
-    open: '10.00',
-    high: '10.80',
-    low: '9.90',
-    close: '10.50',
-    volume: '1000',
-    amount: '10500.00',
-  },
-  {
-    date: '20260511',
-    open: '10.50',
-    high: '10.90',
-    low: '10.20',
-    close: '10.30',
-    volume: '1200',
-    amount: '12360.00',
-  },
-  {
-    date: '20260512',
-    open: '10.30',
-    high: '11.20',
-    low: '10.10',
-    close: '11.00',
-    volume: '1800',
-    amount: '19800.00',
-  },
-  {
-    date: '20260514',
-    open: '11.00',
-    high: '11.40',
-    low: '10.70',
-    close: '11.20',
-    volume: '1400',
-    amount: '15680.00',
-  },
-]
+const quotes: DailyQuoteItem[] = createQuotes(150)
 
 const tradeGroups: TradeGroupSummary[] = [
   {
@@ -385,4 +348,34 @@ const connectivityItems: ConnectivityDiagnosticItem[] = [
 const diagnosticsResponse: QuoteDiagnosticsResponse = {
   dns: dnsItems,
   connectivity: connectivityItems,
+}
+
+function createQuotes(count: number): DailyQuoteItem[] {
+  const start = new Date(Date.UTC(2026, 0, 1))
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(start)
+    date.setUTCDate(start.getUTCDate() + index)
+    const base = 10 + index * 0.035 + Math.sin(index / 6) * 0.42
+    const open = base
+    const close = base + Math.sin(index / 4) * 0.24
+    const high = Math.max(open, close) + 0.28
+    const low = Math.min(open, close) - 0.24
+    const volume = 1000 + index * 13
+    return {
+      date: formatFixtureDate(date),
+      open: open.toFixed(2),
+      high: high.toFixed(2),
+      low: low.toFixed(2),
+      close: close.toFixed(2),
+      volume: String(volume),
+      amount: (volume * close).toFixed(2),
+    }
+  })
+}
+
+function formatFixtureDate(date: Date) {
+  const year = date.getUTCFullYear()
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0')
+  const day = String(date.getUTCDate()).padStart(2, '0')
+  return `${year}${month}${day}`
 }
