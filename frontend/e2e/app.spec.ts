@@ -12,9 +12,12 @@ test('imports a statement and refreshes the security list', async ({ page }) => 
   await expect(page.getByTestId('empty-trade-state')).toBeVisible()
   await expect(page.getByTestId('security-row-600000')).toHaveCount(0)
 
-  await page.getByTestId('statement-file-input').setInputFiles('e2e/fixtures/sample-statement.tsv')
+  await page.getByTestId('statement-file-input').setInputFiles([
+    'e2e/fixtures/sample-statement.tsv',
+    'e2e/fixtures/sample-statement-account-2.tsv',
+  ])
 
-  await expect(page.getByTestId('import-result')).toContainText('sample-statement.tsv')
+  await expect(page.getByTestId('import-result')).toContainText('已处理 2 个文件')
   await expect(page.getByTestId('security-row-600000')).toBeVisible()
 })
 
@@ -36,6 +39,9 @@ test('filters securities, opens a chart, and shows trade details', async ({ page
   await page.getByTestId('security-row-600000').click()
 
   await expect(page.getByTestId('trade-panel')).toContainText('600000')
+  await expect(page.getByTestId('closed-position-summary')).toContainText('净盈亏')
+  await expect(page.getByTestId('closed-position-summary')).toContainText('+¥236.60')
+  await expect(page.getByTestId('closed-position-summary')).toContainText('万1.154')
   await expect(page.getByTestId('quote-maintenance-banner')).toBeVisible()
   await expect(page.getByTestId('kline-chart')).toBeVisible()
   await expect(page.getByTestId('kline-visible-range')).toContainText(
@@ -46,6 +52,8 @@ test('filters securities, opens a chart, and shows trade details', async ({ page
   await expect(page.getByTestId('kline-volume-20260510')).toBeVisible()
   await expect(page.getByTestId('kline-marker-label-20260510-buy')).toContainText('B')
   await expect(page.getByTestId('kline-marker-label-20260514-sell')).toContainText('S')
+  await expect(page.getByTestId('trade-group-20260510-buy')).toContainText('均价')
+  await expect(page.getByTestId('trade-group-20260510-buy')).toContainText('10.00')
   await expect(async () => {
     const chartUserSelect = await page
       .getByTestId('kline-chart')
@@ -139,6 +147,24 @@ test('filters securities, opens a chart, and shows trade details', async ({ page
 
   await page.getByTestId('trade-detail-close-button').click()
   await expect(page.getByTestId('trade-detail-dialog')).toHaveCount(0)
+})
+
+test('applies an optional inclusive analysis start date', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('/')
+
+  await page.getByTestId('security-row-600000').click()
+  await expect(page.getByTestId('kline-marker-label-20260510-buy')).toBeVisible()
+
+  await page.getByTestId('analysis-start-date-input').fill('2026-05-11')
+
+  await expect(page.getByTestId('security-row-600000')).toContainText('买 0 / 卖 1')
+  await expect(page.getByTestId('closed-position-summary')).toHaveCount(0)
+  await expect(page.getByTestId('kline-marker-label-20260510-buy')).toHaveCount(0)
+  await expect(page.getByTestId('kline-marker-label-20260514-sell')).toBeVisible()
+  await expect(page.getByTestId('kline-visible-range')).toContainText(
+    '2026-05-11 至 2026-05-30',
+  )
 })
 
 test('shows quote diagnostics after quote failure and recovers with retry', async ({ page }) => {

@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test'
 import type {
+  ClosedPositionSummary,
   ConnectivityDiagnosticItem,
   DailyQuoteItem,
   DnsDiagnosticItem,
@@ -68,6 +69,7 @@ const tradeGroups: TradeGroupSummary[] = [
     count: 2,
     quantity: '200',
     amount: '2000.00',
+    average_price: '10.00',
     cash_amount: '-2001.20',
     fees_total: '1.20',
   },
@@ -75,10 +77,11 @@ const tradeGroups: TradeGroupSummary[] = [
     date: '20260514',
     side: 'sell',
     count: 1,
-    quantity: '100',
-    amount: '1120.00',
-    cash_amount: '1118.90',
-    fees_total: '1.10',
+    quantity: '200',
+    amount: '2240.00',
+    average_price: '11.20',
+    cash_amount: '2237.80',
+    fees_total: '2.20',
   },
 ]
 
@@ -139,14 +142,28 @@ export async function mockApi(page: Page, options: MockApiOptions = {}) {
 
     const chartMatch = apiPath.match(/^\/securities\/([^/]+)\/chart$/)
     if (method === 'GET' && chartMatch) {
-      await fulfillJson(route, chartResponse(decodeURIComponent(chartMatch[1]), state.quoteMode))
+      await fulfillJson(
+        route,
+        chartResponse(
+          decodeURIComponent(chartMatch[1]),
+          state.quoteMode,
+          url.searchParams.get('start_date'),
+        ),
+      )
       return
     }
 
     const retryMatch = apiPath.match(/^\/securities\/([^/]+)\/quotes\/retry$/)
     if (method === 'POST' && retryMatch) {
       state.quoteMode = 'cached'
-      await fulfillJson(route, chartResponse(decodeURIComponent(retryMatch[1]), state.quoteMode))
+      await fulfillJson(
+        route,
+        chartResponse(
+          decodeURIComponent(retryMatch[1]),
+          state.quoteMode,
+          url.searchParams.get('start_date'),
+        ),
+      )
       return
     }
 
@@ -186,7 +203,14 @@ function filterSecurities(url: URL, imported: boolean, quoteMode: QuoteMode) {
 
   const query = url.searchParams.get('query')?.trim().toLowerCase()
   const type = url.searchParams.get('type')
+  const startDate = url.searchParams.get('start_date')
   let rows = baseSecurities.map((security) => withQuoteMode(security, quoteMode))
+
+  if (startDate) {
+    rows = rows
+      .filter((security) => security.last_trade_date >= startDate)
+      .map((security) => filteredSecurity(security, startDate))
+  }
 
   if (query) {
     rows = rows.filter(
@@ -202,8 +226,22 @@ function filterSecurities(url: URL, imported: boolean, quoteMode: QuoteMode) {
   return rows
 }
 
-function chartResponse(code: string, quoteMode: QuoteMode): SecurityChartResponse {
-  const security = withQuoteMode(findSecurity(code), quoteMode)
+function chartResponse(
+  code: string,
+  quoteMode: QuoteMode,
+  startDate: string | null = null,
+): SecurityChartResponse {
+  const baseSecurity = findSecurity(code)
+  const security = withQuoteMode(
+    startDate ? filteredSecurity(baseSecurity, startDate) : baseSecurity,
+    quoteMode,
+  )
+  const filteredQuotes = startDate
+    ? quotes.filter((quote) => quote.date >= startDate)
+    : quotes
+  const filteredGroups = startDate
+    ? tradeGroups.filter((group) => group.date >= startDate)
+    : tradeGroups
   if (quoteMode === 'failed') {
     return {
       security,
@@ -213,6 +251,7 @@ function chartResponse(code: string, quoteMode: QuoteMode): SecurityChartRespons
       quote_sources: [],
       quotes: [],
       markers: [],
+      closed_position: closedPositionResponse(code, startDate),
     }
   }
 
@@ -224,7 +263,8 @@ function chartResponse(code: string, quoteMode: QuoteMode): SecurityChartRespons
       quote_error_code: null,
       quote_sources: [],
       quotes: [],
-      markers: tradeGroups,
+      markers: filteredGroups,
+      closed_position: closedPositionResponse(code, startDate),
     }
   }
 
@@ -234,8 +274,9 @@ function chartResponse(code: string, quoteMode: QuoteMode): SecurityChartRespons
     quote_error: null,
     quote_error_code: null,
     quote_sources: ['akshare:eastmoney'],
-    quotes,
-    markers: tradeGroups,
+    quotes: filteredQuotes,
+    markers: filteredGroups,
+    closed_position: closedPositionResponse(code, startDate),
   }
 }
 
@@ -286,6 +327,51 @@ function withQuoteMode(security: SecurityItem, quoteMode: QuoteMode): SecurityIt
 
 function findSecurity(code: string): SecurityItem {
   return baseSecurities.find((security) => security.code === code) ?? baseSecurities[0]
+}
+
+function closedPositionResponse(
+  code: string,
+  startDate: string | null,
+): ClosedPositionSummary | null {
+  if (code !== '600000' || (startDate && startDate > '20260510')) {
+    return null
+  }
+  return {
+    buy_quantity: '200',
+    sell_quantity: '200',
+    buy_amount: '2000.00',
+    sell_amount: '2240.00',
+    gross_profit: '240.00',
+    fees_total: '3.40',
+    net_profit: '236.60',
+    profit_rate: '11.83',
+    estimated_commission: '0.40',
+    commission_rule: '股票：万1.154，单笔最低0.20',
+  }
+}
+
+function filteredSecurity(security: SecurityItem, startDate: string): SecurityItem {
+  if (security.code !== '600000') {
+    return {
+      ...security,
+      first_trade_date:
+        security.first_trade_date < startDate ? startDate : security.first_trade_date,
+    }
+  }
+
+  const groups = tradeGroups.filter((group) => group.date >= startDate)
+  const dates = groups.map((group) => group.date).sort()
+  return {
+    ...security,
+    first_trade_date: dates[0] ?? security.first_trade_date,
+    last_trade_date: dates.at(-1) ?? security.last_trade_date,
+    buy_count: groups
+      .filter((group) => group.side === 'buy')
+      .reduce((total, group) => total + group.count, 0),
+    sell_count: groups
+      .filter((group) => group.side === 'sell')
+      .reduce((total, group) => total + group.count, 0),
+  }
 }
 
 async function fulfillJson(route: Route, body: unknown, status = 200) {

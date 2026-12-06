@@ -29,6 +29,7 @@ export async function listSecurities(filters: SecurityFilters): Promise<Security
   if (filters.type) {
     params.set('type', filters.type)
   }
+  appendStartDate(params, filters.startDate)
   params.set('sort', filters.sort)
   params.set('order', filters.order)
 
@@ -36,18 +37,40 @@ export async function listSecurities(filters: SecurityFilters): Promise<Security
   return request<SecurityItem[]>(`/securities${query ? `?${query}` : ''}`)
 }
 
-export async function listTradeGroups(code: string): Promise<TradeGroupSummary[]> {
-  return request<TradeGroupSummary[]>(`/securities/${code}/trade-groups`)
+export async function listTradeGroups(
+  code: string,
+  startDate = '',
+): Promise<TradeGroupSummary[]> {
+  const params = new URLSearchParams()
+  appendStartDate(params, startDate)
+  return request<TradeGroupSummary[]>(
+    `/securities/${code}/trade-groups${toQueryString(params)}`,
+  )
 }
 
-export async function getSecurityChart(code: string): Promise<SecurityChartResponse> {
-  return request<SecurityChartResponse>(`/securities/${encodeURIComponent(code)}/chart`)
+export async function getSecurityChart(
+  code: string,
+  startDate = '',
+): Promise<SecurityChartResponse> {
+  const params = new URLSearchParams()
+  appendStartDate(params, startDate)
+  return request<SecurityChartResponse>(
+    `/securities/${encodeURIComponent(code)}/chart${toQueryString(params)}`,
+  )
 }
 
-export async function retrySecurityQuotes(code: string): Promise<SecurityChartResponse> {
-  return request<SecurityChartResponse>(`/securities/${encodeURIComponent(code)}/quotes/retry`, {
-    method: 'POST',
-  })
+export async function retrySecurityQuotes(
+  code: string,
+  startDate = '',
+): Promise<SecurityChartResponse> {
+  const params = new URLSearchParams()
+  appendStartDate(params, startDate)
+  return request<SecurityChartResponse>(
+    `/securities/${encodeURIComponent(code)}/quotes/retry${toQueryString(params)}`,
+    {
+      method: 'POST',
+    },
+  )
 }
 
 export async function clearSecurityQuoteCache(code: string): Promise<QuoteCacheClearResponse> {
@@ -67,10 +90,24 @@ export async function getTradeGroupDetail(
   code: string,
   date: string,
   side: string,
+  startDate = '',
 ): Promise<TradeGroupDetail> {
+  const params = new URLSearchParams()
+  appendStartDate(params, startDate)
   return request<TradeGroupDetail>(
-    `/securities/${encodeURIComponent(code)}/trade-groups/${date}/${side}`,
+    `/securities/${encodeURIComponent(code)}/trade-groups/${date}/${side}${toQueryString(params)}`,
   )
+}
+
+function appendStartDate(params: URLSearchParams, startDate: string) {
+  if (startDate) {
+    params.set('start_date', startDate.replaceAll('-', ''))
+  }
+}
+
+function toQueryString(params: URLSearchParams) {
+  const query = params.toString()
+  return query ? `?${query}` : ''
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

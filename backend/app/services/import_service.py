@@ -80,7 +80,11 @@ class ImportService:
 
             for raw_record in parsed.records:
                 normalized = normalize_record(raw_record)
-                if self._record_exists(normalized.unique_key):
+                if self._record_exists(
+                    normalized.unique_key,
+                    trade_id=normalized.trade_id,
+                    holder_code=normalized.holder_code,
+                ):
                     skipped_rows += 1
                     continue
 
@@ -162,11 +166,32 @@ class ImportService:
             unrecognized_rows=unrecognized_rows,
         )
 
-    def _record_exists(self, unique_key: str) -> bool:
+    def _record_exists(
+        self,
+        unique_key: str,
+        *,
+        trade_id: str | None,
+        holder_code: str,
+    ) -> bool:
         existing_id = self.db.scalar(
             select(TradeRecord.id).where(TradeRecord.unique_key == unique_key).limit(1)
         )
-        return existing_id is not None
+        if existing_id is not None:
+            return True
+
+        # 兼容旧版本生成的全局成交编号去重键。只有账户也相同时才视为重复，
+        # 避免不同账户恰好使用相同成交编号时丢失交易。
+        if trade_id and unique_key.startswith("account:"):
+            legacy_id = self.db.scalar(
+                select(TradeRecord.id)
+                .where(
+                    TradeRecord.unique_key == f"trade_id:{trade_id}",
+                    TradeRecord.holder_code == holder_code,
+                )
+                .limit(1)
+            )
+            return legacy_id is not None
+        return False
 
     def _refresh_security(self, code: str) -> None:
         events = list(

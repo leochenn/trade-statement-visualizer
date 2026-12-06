@@ -33,6 +33,19 @@ export function SecurityList({
       </div>
 
       <div className="filters">
+        <label className="date-filter">
+          <span>分析起始日期（可选）</span>
+          <input
+            type="date"
+            value={filters.startDate}
+            onChange={(event) =>
+              onFiltersChange({ ...filters, startDate: event.target.value })
+            }
+            aria-label="分析起始日期"
+            data-testid="analysis-start-date-input"
+          />
+          <small>设置后仅汇总该日及之后的交易</small>
+        </label>
         <input
           value={filters.query}
           onChange={(event) => onFiltersChange({ ...filters, query: event.target.value })}

@@ -17,7 +17,12 @@ from app.quote_adapters.base import (
     QuoteFetchError,
     QuoteFetchResult,
 )
-from app.services.security_service import SecurityService, TradeGroup
+from app.services.security_service import (
+    ClosedPositionSummary,
+    SecurityService,
+    SecuritySummary,
+    TradeGroup,
+)
 
 
 ADJUST_MODE_NONE = "none"
@@ -28,13 +33,14 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class SecurityChart:
-    security: Security
+    security: SecuritySummary
     quote_status: str
     quote_error: str | None
     quote_error_code: str | None
     quote_sources: list[str]
     quotes: list[DailyQuote]
     markers: list[TradeGroup]
+    closed_position: ClosedPositionSummary | None
 
 
 @dataclass(frozen=True)
@@ -54,32 +60,55 @@ class QuoteService:
         self.adapter = adapter or AkShareQuoteAdapter()
         self.today = today or date.today()
 
-    def get_chart(self, code: str, *, force_refresh: bool = False) -> SecurityChart | None:
+    def get_chart(
+        self,
+        code: str,
+        *,
+        force_refresh: bool = False,
+        start_date: str | None = None,
+    ) -> SecurityChart | None:
         security = self.db.get(Security, code)
         if security is None:
             return None
 
-        quote_error_code = self._ensure_quotes(security, force_refresh=force_refresh)
-        quotes = self._list_quotes(code)
-        markers = SecurityService(self.db).list_trade_groups(code)
+        security_service = SecurityService(self.db)
+        if security_service.get_security_summary(code, start_date) is None:
+            return None
+
+        quote_error_code = self._ensure_quotes(
+            security,
+            force_refresh=force_refresh,
+            start_date=start_date,
+        )
+        quotes = self._list_quotes(code, start_date=start_date)
+        markers = security_service.list_trade_groups(code, start_date)
+        summary = security_service.get_security_summary(code, start_date)
+        if summary is None:
+            return None
         return SecurityChart(
-            security=security,
+            security=summary,
             quote_status=security.quote_status,
             quote_error=security.quote_error,
             quote_error_code=quote_error_code,
             quote_sources=_unique_sources(quotes),
             quotes=quotes,
             markers=markers,
+            closed_position=security_service.get_closed_position_summary(code, start_date),
         )
 
-    def retry_quotes(self, code: str) -> SecurityChart | None:
+    def retry_quotes(
+        self,
+        code: str,
+        *,
+        start_date: str | None = None,
+    ) -> SecurityChart | None:
         security = self.db.get(Security, code)
         if security is None:
             return None
 
         security.quote_status = "not_loaded"
         security.quote_error = None
-        return self.get_chart(code, force_refresh=True)
+        return self.get_chart(code, force_refresh=True, start_date=start_date)
 
     def clear_quote_cache(self, code: str) -> QuoteCacheClearResult | None:
         security = self.db.get(Security, code)
@@ -96,8 +125,14 @@ class QuoteService:
             deleted_quotes=result.rowcount or 0,
         )
 
-    def _ensure_quotes(self, security: Security, *, force_refresh: bool) -> str | None:
-        target_start = _date_to_text(
+    def _ensure_quotes(
+        self,
+        security: Security,
+        *,
+        force_refresh: bool,
+        start_date: str | None,
+    ) -> str | None:
+        target_start = start_date or _date_to_text(
             _parse_date(security.first_trade_date) - timedelta(days=QUOTE_LOOKBACK_DAYS)
         )
         target_end = _date_to_text(self.today)
@@ -259,16 +294,22 @@ class QuoteService:
         )
         return quote_id is not None
 
-    def _list_quotes(self, code: str) -> list[DailyQuote]:
+    def _list_quotes(
+        self,
+        code: str,
+        *,
+        start_date: str | None = None,
+    ) -> list[DailyQuote]:
+        statement = select(DailyQuote).where(
+            DailyQuote.security_code == code,
+            DailyQuote.adjust_mode == ADJUST_MODE_NONE,
+            DailyQuote.source.in_(self._source_candidates()),
+        )
+        if start_date:
+            statement = statement.where(DailyQuote.trade_date >= start_date)
         rows = list(
             self.db.scalars(
-                select(DailyQuote)
-                .where(
-                    DailyQuote.security_code == code,
-                    DailyQuote.adjust_mode == ADJUST_MODE_NONE,
-                    DailyQuote.source.in_(self._source_candidates()),
-                )
-                .order_by(
+                statement.order_by(
                     DailyQuote.trade_date.asc(),
                     DailyQuote.fetched_at.desc(),
                     DailyQuote.id.desc(),

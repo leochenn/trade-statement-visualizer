@@ -99,6 +99,7 @@ def test_securities_api_lists_filters_and_returns_trade_group_detail(tmp_path) -
                 "count": 2,
                 "quantity": "3000",
                 "amount": "11780.00",
+                "average_price": "3.9267",
                 "cash_amount": "-11781.17",
                 "fees_total": "1.17",
             }
@@ -137,3 +138,79 @@ def test_securities_api_returns_404_for_missing_security(tmp_path) -> None:
         app.dependency_overrides.clear()
 
     assert response.status_code == 404
+
+
+def test_securities_api_filters_summaries_and_groups_from_inclusive_start_date(
+    tmp_path,
+) -> None:
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'date-filter.sqlite3'}",
+        connect_args={"check_same_thread": False},
+        future=True,
+    )
+    Base.metadata.create_all(bind=engine)
+    testing_session = sessionmaker(bind=engine, autoflush=False, future=True)
+    statement = write_statement_fixture(
+        tmp_path / "two-days.xls",
+        [
+            statement_row(trade_date="20240305", trade_id="7001"),
+            statement_row(
+                trade_date="20240306",
+                order_type="卖出",
+                trade_id="7002",
+                cash_amount="3919.61",
+            ),
+        ],
+    )
+    with testing_session() as db:
+        ImportService(db).import_statement(statement, "two-days.xls")
+
+    def override_get_db() -> Generator[Session]:
+        db = testing_session()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        client = TestClient(app)
+        filtered = client.get(
+            "/api/securities",
+            params={"start_date": "20240306"},
+        )
+        groups = client.get(
+            "/api/securities/002807/trade-groups",
+            params={"start_date": "20240306"},
+        )
+        empty = client.get(
+            "/api/securities",
+            params={"start_date": "20240307"},
+        )
+        invalid = client.get(
+            "/api/securities",
+            params={"start_date": "20240230"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert filtered.status_code == 200
+    assert len(filtered.json()) == 1
+    assert filtered.json()[0] == {
+        "code": "002807",
+        "name": "江阴银行",
+        "type": "stock",
+        "first_trade_date": "20240306",
+        "last_trade_date": "20240306",
+        "buy_count": 0,
+        "sell_count": 1,
+        "quote_status": "not_loaded",
+        "quote_error": None,
+        "quote_fetched_until": None,
+    }
+    assert groups.status_code == 200
+    assert [(group["date"], group["side"]) for group in groups.json()] == [
+        ("20240306", "sell")
+    ]
+    assert empty.json() == []
+    assert invalid.status_code == 422

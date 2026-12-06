@@ -46,6 +46,56 @@ def test_import_statement_is_idempotent_by_unique_key(tmp_path) -> None:
     assert _count(db, Security) == 3
 
 
+def test_import_statement_keeps_same_trade_id_from_different_accounts(tmp_path) -> None:
+    first_statement = write_statement_fixture(
+        tmp_path / "account-a.xls",
+        [statement_row(holder_code="account-a", trade_id="9001")],
+    )
+    second_statement = write_statement_fixture(
+        tmp_path / "account-b.xls",
+        [
+            statement_row(
+                holder_code="account-b",
+                trade_id="9001",
+                trade_quantity="2000",
+                trade_amount="7840.00",
+                cash_amount="-7840.78",
+            )
+        ],
+    )
+    db = _new_session(tmp_path)
+
+    first = ImportService(db).import_statement(first_statement, "account-a.xls")
+    second = ImportService(db).import_statement(second_statement, "account-b.xls")
+
+    assert first.inserted_rows == 1
+    assert second.inserted_rows == 1
+    assert _count(db, TradeRecord) == 2
+    assert _count(db, TradeEvent) == 2
+    security = db.get(Security, "002807")
+    assert security is not None
+    assert security.buy_count == 2
+
+
+def test_import_statement_recognizes_legacy_key_for_same_account(tmp_path) -> None:
+    statement = write_statement_fixture(
+        tmp_path / "legacy.xls",
+        [statement_row(holder_code="account-a", trade_id="9101")],
+    )
+    db = _new_session(tmp_path)
+    ImportService(db).import_statement(statement, "legacy.xls")
+    record = db.scalar(select(TradeRecord))
+    assert record is not None
+    record.unique_key = "trade_id:9101"
+    db.commit()
+
+    result = ImportService(db).import_statement(statement, "legacy.xls")
+
+    assert result.inserted_rows == 0
+    assert result.skipped_rows == 1
+    assert _count(db, TradeRecord) == 1
+
+
 def test_import_statement_archives_unrecognized_trade_rows(tmp_path) -> None:
     statement = write_statement_fixture(
         tmp_path / "statement.xls",

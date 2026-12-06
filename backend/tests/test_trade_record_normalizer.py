@@ -44,7 +44,9 @@ def test_trade_helpers_recognize_buy_and_sell_only() -> None:
 def test_build_unique_key_prefers_trade_id() -> None:
     record = _record()
 
-    assert build_unique_key(record) == "trade_id:0101000014464460"
+    assert build_unique_key(record) == (
+        "account:0272572042|trade_id:0101000014464460"
+    )
 
 
 def test_build_unique_key_uses_fallback_for_non_numeric_trade_id() -> None:
@@ -69,7 +71,7 @@ def test_normalize_record_parses_decimal_fields_and_fees() -> None:
     normalized = normalize_record(_record())
 
     assert normalized.source_line == 2
-    assert normalized.unique_key == "trade_id:0101000014464460"
+    assert normalized.unique_key == "account:0272572042|trade_id:0101000014464460"
     assert normalized.side == SIDE_BUY
     assert normalized.security_code == "002807"
     assert normalized.trade_price == Decimal("3.920")

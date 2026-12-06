@@ -37,6 +37,7 @@ export function TradeDetailDialog({ detail, onClose }: TradeDetailDialogProps) {
           <span>笔数 {detail.summary.count}</span>
           <span>数量 {detail.summary.quantity}</span>
           <span>成交 {detail.summary.amount}</span>
+          <span>均价 {detail.summary.average_price ?? '-'}</span>
           <span>发生 {detail.summary.cash_amount}</span>
           <span>费用 {detail.summary.fees_total}</span>
         </div>

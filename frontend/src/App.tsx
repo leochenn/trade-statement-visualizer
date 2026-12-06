@@ -27,6 +27,7 @@ const initialFilters: SecurityFilters = {
   type: '',
   sort: 'last_trade_date',
   order: 'desc',
+  startDate: '',
 }
 
 function App() {
@@ -37,7 +38,7 @@ function App() {
   const [chart, setChart] = useState<SecurityChartResponse | null>(null)
   const [quoteDiagnostics, setQuoteDiagnostics] = useState<QuoteDiagnosticsResponse | null>(null)
   const [detail, setDetail] = useState<TradeGroupDetail | null>(null)
-  const [importResult, setImportResult] = useState<ImportResponse | null>(null)
+  const [importResults, setImportResults] = useState<ImportResponse[]>([])
   const [reloadToken, setReloadToken] = useState(0)
   const [importing, setImporting] = useState(false)
   const [listLoading, setListLoading] = useState(false)
@@ -63,9 +64,15 @@ function App() {
           return
         }
         setSecurities(response)
-        if (selectedCode && !response.some((security) => security.code === selectedCode)) {
-          setSelectedSecurity(null)
-          setGroups([])
+        if (selectedCode) {
+          const refreshedSelection = response.find((security) => security.code === selectedCode)
+          if (refreshedSelection) {
+            setSelectedSecurity(refreshedSelection)
+          } else {
+            setSelectedSecurity(null)
+            setGroups([])
+            setChart(null)
+          }
         }
       } catch (caught) {
         if (active) {
@@ -84,30 +91,60 @@ function App() {
     }
   }, [filters, reloadToken, selectedCode])
 
-  function handleImported(result: ImportResponse) {
-    setImportResult(result)
+  useEffect(() => {
+    if (!selectedCode) {
+      return
+    }
+
+    const code = selectedCode
+    let active = true
+    async function loadChart() {
+      setGroups([])
+      setChart(null)
+      setDetail(null)
+      setQuoteDiagnostics(null)
+      setQuoteDiagnosticsError(null)
+      setQuoteMaintenanceMessage(null)
+      setGroupsLoading(true)
+      setGroupsError(null)
+      try {
+        const response = await getSecurityChart(code, filters.startDate)
+        if (!active) {
+          return
+        }
+        setSelectedSecurity(response.security)
+        setGroups(response.markers)
+        setChart(response)
+      } catch (caught) {
+        if (active) {
+          setGroupsError(
+            caught instanceof Error ? caught.message : '行情和交易分组加载失败',
+          )
+        }
+      } finally {
+        if (active) {
+          setGroupsLoading(false)
+        }
+      }
+    }
+
+    void loadChart()
+    return () => {
+      active = false
+    }
+  }, [filters.startDate, selectedCode])
+
+  function handleImported(results: ImportResponse[]) {
+    setImportResults(results)
+    setSelectedSecurity(null)
+    setGroups([])
+    setChart(null)
+    setDetail(null)
     setReloadToken((value) => value + 1)
   }
 
-  async function handleSelectSecurity(security: SecurityItem) {
+  function handleSelectSecurity(security: SecurityItem) {
     setSelectedSecurity(security)
-    setGroups([])
-    setChart(null)
-    setQuoteDiagnostics(null)
-    setQuoteDiagnosticsError(null)
-    setQuoteMaintenanceMessage(null)
-    setGroupsLoading(true)
-    setGroupsError(null)
-    try {
-      const response = await getSecurityChart(security.code)
-      setSelectedSecurity(response.security)
-      setGroups(response.markers)
-      setChart(response)
-    } catch (caught) {
-      setGroupsError(caught instanceof Error ? caught.message : '行情和交易分组加载失败')
-    } finally {
-      setGroupsLoading(false)
-    }
   }
 
   async function handleRetryQuotes() {
@@ -121,7 +158,7 @@ function App() {
     setQuoteMaintenanceMessage(null)
     setGroupsError(null)
     try {
-      const response = await retrySecurityQuotes(selectedSecurity.code)
+      const response = await retrySecurityQuotes(selectedSecurity.code, filters.startDate)
       setSelectedSecurity(response.security)
       setGroups(response.markers)
       setChart(response)
@@ -138,7 +175,14 @@ function App() {
       return
     }
     try {
-      setDetail(await getTradeGroupDetail(selectedSecurity.code, group.date, group.side))
+      setDetail(
+        await getTradeGroupDetail(
+          selectedSecurity.code,
+          group.date,
+          group.side,
+          filters.startDate,
+        ),
+      )
     } catch (caught) {
       setGroupsError(caught instanceof Error ? caught.message : '交易明细加载失败')
     }
@@ -203,7 +247,7 @@ function App() {
     <main className="app-shell">
       <ImportPanel
         importing={importing}
-        result={importResult}
+        results={importResults}
         error={importError}
         onImportingChange={setImporting}
         onImported={handleImported}

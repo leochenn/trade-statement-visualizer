@@ -31,6 +31,7 @@ export type TradeGroupSummary = {
   count: number
   quantity: string
   amount: string
+  average_price: string | null
   cash_amount: string
   fees_total: string
 }
@@ -72,6 +73,20 @@ export type SecurityChartResponse = {
   quote_sources: string[]
   quotes: DailyQuoteItem[]
   markers: TradeGroupSummary[]
+  closed_position: ClosedPositionSummary | null
+}
+
+export type ClosedPositionSummary = {
+  buy_quantity: string
+  sell_quantity: string
+  buy_amount: string
+  sell_amount: string
+  gross_profit: string
+  fees_total: string
+  net_profit: string
+  profit_rate: string | null
+  estimated_commission: string | null
+  commission_rule: string | null
 }
 
 export type QuoteCacheClearResponse = {
@@ -108,4 +123,5 @@ export type SecurityFilters = {
   type: '' | SecurityType
   sort: 'last_trade_date' | 'trade_count' | 'code' | 'name' | 'type'
   order: 'asc' | 'desc'
+  startDate: string
 }

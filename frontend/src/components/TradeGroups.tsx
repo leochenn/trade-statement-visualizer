@@ -1,4 +1,5 @@
 import type {
+  ClosedPositionSummary,
   QuoteDiagnosticsResponse,
   SecurityChartResponse,
   SecurityItem,
@@ -180,6 +181,10 @@ export function TradeGroups({
         </div>
       ) : null}
 
+      {chart?.closed_position ? (
+        <ClosedPositionCard summary={chart.closed_position} />
+      ) : null}
+
       {chart && chart.quotes.length > 0 ? (
         <KLineChart quotes={chart.quotes} markers={chart.markers} />
       ) : null}
@@ -214,6 +219,10 @@ export function TradeGroups({
               <small>成交额</small>
             </span>
             <span>
+              <em>{group.average_price ?? '-'}</em>
+              <small>均价</small>
+            </span>
+            <span>
               <em>{group.cash_amount}</em>
               <small>发生额</small>
             </span>
@@ -222,6 +231,65 @@ export function TradeGroups({
       </div>
     </section>
   )
+}
+
+function ClosedPositionCard({ summary }: { summary: ClosedPositionSummary }) {
+  const profitable = Number(summary.net_profit) >= 0
+  return (
+    <section
+      className={`closed-position-card ${profitable ? 'profit' : 'loss'}`}
+      data-testid="closed-position-summary"
+    >
+      <div className="closed-position-heading">
+        <div>
+          <p className="eyebrow">区间闭环盈亏</p>
+          <h3>买卖数量已完全匹配</h3>
+        </div>
+        <small>
+          买入 {summary.buy_quantity} / 卖出 {summary.sell_quantity}
+        </small>
+      </div>
+      <div className="closed-position-metrics">
+        <span>
+          <strong>{formatSignedMoney(summary.net_profit)}</strong>
+          <small>净盈亏</small>
+        </span>
+        <span>
+          <strong>{summary.profit_rate === null ? '-' : `${summary.profit_rate}%`}</strong>
+          <small>收益率</small>
+        </span>
+        <span>
+          <strong>{formatSignedMoney(summary.gross_profit)}</strong>
+          <small>毛盈亏</small>
+        </span>
+        <span>
+          <strong>¥{summary.fees_total}</strong>
+          <small>交割单实际费用</small>
+        </span>
+      </div>
+      {summary.commission_rule ? (
+        <div className="commission-note">
+          <span>{summary.commission_rule}</span>
+          {summary.estimated_commission ? (
+            <strong>按逐笔成交估算佣金 ¥{summary.estimated_commission}</strong>
+          ) : null}
+          <small>净盈亏按交割单实际费用计算，估算佣金仅用于核对。</small>
+        </div>
+      ) : (
+        <div className="commission-note">
+          <small>该品种未配置估算费率，费用以交割单实际记录为准。</small>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function formatSignedMoney(value: string) {
+  const amount = Number(value)
+  if (!Number.isFinite(amount)) {
+    return value
+  }
+  return `${amount >= 0 ? '+' : '-'}¥${Math.abs(amount).toFixed(2)}`
 }
 
 function quoteStatusText(status: string) {

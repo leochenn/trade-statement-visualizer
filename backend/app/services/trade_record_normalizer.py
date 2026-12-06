@@ -100,7 +100,8 @@ def normalize_record(record: dict[str, str]) -> NormalizedTradeRecord:
 def build_unique_key(record: dict[str, str]) -> str:
     trade_id = record.get(FIELD_TRADE_ID, "").strip()
     if is_reliable_trade_id(trade_id):
-        return f"trade_id:{trade_id}"
+        holder_code = record.get(FIELD_HOLDER_CODE, "").strip()
+        return f"account:{holder_code}|trade_id:{trade_id}"
 
     parts = [
         record.get(FIELD_TRADE_DATE, ""),

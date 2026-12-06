@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 
-from app.schemas.securities import SecurityItem, TradeGroupSummary
+from app.schemas.securities import ClosedPositionSummary, SecurityItem, TradeGroupSummary
 
 
 class DailyQuoteItem(BaseModel):
@@ -21,6 +21,7 @@ class SecurityChartResponse(BaseModel):
     quote_sources: list[str] = []
     quotes: list[DailyQuoteItem]
     markers: list[TradeGroupSummary]
+    closed_position: ClosedPositionSummary | None = None
 
 
 class QuoteCacheClearResponse(BaseModel):

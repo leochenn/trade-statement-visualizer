@@ -4,35 +4,47 @@ import type { ImportResponse } from '../types'
 
 type ImportPanelProps = {
   importing: boolean
-  result: ImportResponse | null
+  results: ImportResponse[]
   error: string | null
   onImportingChange: (value: boolean) => void
-  onImported: (result: ImportResponse) => void
+  onImported: (results: ImportResponse[]) => void
   onError: (message: string | null) => void
 }
 
 export function ImportPanel({
   importing,
-  result,
+  results,
   error,
   onImportingChange,
   onImported,
   onError,
 }: ImportPanelProps) {
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
+    const files = Array.from(event.target.files ?? [])
     event.target.value = ''
-    if (!file) {
+    if (files.length === 0) {
       return
     }
 
     onImportingChange(true)
     onError(null)
+    const imported: ImportResponse[] = []
+    const failed: string[] = []
     try {
-      const response = await importStatement(file)
-      onImported(response)
-    } catch (caught) {
-      onError(caught instanceof Error ? caught.message : '导入失败')
+      for (const file of files) {
+        try {
+          imported.push(await importStatement(file))
+        } catch (caught) {
+          const message = caught instanceof Error ? caught.message : '导入失败'
+          failed.push(`${file.name}：${message}`)
+        }
+      }
+      if (imported.length > 0) {
+        onImported(imported)
+      }
+      if (failed.length > 0) {
+        onError(failed.join('；'))
+      }
     } finally {
       onImportingChange(false)
     }
@@ -52,25 +64,34 @@ export function ImportPanel({
         <input
           type="file"
           accept=".xls,.xlsx,.csv,.txt"
+          multiple
           data-testid="statement-file-input"
           onChange={handleFileChange}
         />
-        <span>{importing ? '正在导入...' : '选择交割单文件'}</span>
-        <small>文件只发送到本地后端，不上传云端。</small>
+        <span>{importing ? '正在导入多个账户...' : '选择一个或多个交割单'}</span>
+        <small>可一次选择多个账户文件；数据只发送到本地后端。</small>
       </label>
 
-      {result ? (
+      {results.length > 0 ? (
         <div className="import-result" role="status" data-testid="import-result">
-          <strong>{result.file_name}</strong>
-          <span>原始 {result.total_rows} 条</span>
-          <span>新增 {result.inserted_rows} 条</span>
-          <span>跳过 {result.skipped_rows} 条</span>
-          <span>买卖 {result.trade_rows} 条</span>
-          <span>证券 {result.recognized_symbols} 个</span>
+          <strong>
+            {results.length === 1 ? results[0].file_name : `已处理 ${results.length} 个文件`}
+          </strong>
+          <span>原始 {sumResults(results, 'total_rows')} 条</span>
+          <span>新增 {sumResults(results, 'inserted_rows')} 条</span>
+          <span>跳过 {sumResults(results, 'skipped_rows')} 条</span>
+          <span>买卖 {sumResults(results, 'trade_rows')} 条</span>
         </div>
       ) : null}
 
       {error ? <div className="error-banner">{error}</div> : null}
     </section>
   )
+}
+
+function sumResults(
+  results: ImportResponse[],
+  field: 'total_rows' | 'inserted_rows' | 'skipped_rows' | 'trade_rows',
+) {
+  return results.reduce((total, result) => total + result[field], 0)
 }

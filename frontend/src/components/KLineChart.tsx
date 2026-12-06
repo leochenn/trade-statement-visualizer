@@ -536,6 +536,9 @@ function formatPrice(value: number) {
 }
 
 function formatAverageTradePrice(marker: TradeGroupSummary) {
+  if (marker.average_price) {
+    return marker.average_price
+  }
   const amount = parseNumericText(marker.amount)
   const quantity = parseNumericText(marker.quantity)
   if (amount === null || quantity === null || quantity === 0) {

@@ -62,6 +62,39 @@ def test_quote_service_fetches_caches_and_returns_chart_markers(tmp_path) -> Non
     assert _count_quotes(db) == 2
 
 
+def test_quote_service_uses_and_returns_inclusive_start_date(tmp_path) -> None:
+    db = _new_session(tmp_path)
+    _import_two_buy_rows(db, tmp_path)
+    adapter = _FakeQuoteAdapter(
+        [
+            DailyQuotePayload(
+                date="20240305",
+                open="3.90",
+                high="3.99",
+                low="3.88",
+                close="3.95",
+            ),
+            DailyQuotePayload(
+                date="20240306",
+                open="3.95",
+                high="4.01",
+                low="3.90",
+                close="3.98",
+            ),
+        ]
+    )
+
+    chart = QuoteService(db, adapter=adapter, today=date(2024, 3, 8)).get_chart(
+        "002807",
+        start_date="20240306",
+    )
+
+    assert chart is not None
+    assert adapter.calls == [("002807", "stock", "20240306", "20240308", "none")]
+    assert [quote.trade_date for quote in chart.quotes] == ["20240306"]
+    assert chart.security.first_trade_date == "20240306"
+
+
 def test_quote_service_records_failure_and_keeps_trade_markers(tmp_path) -> None:
     db = _new_session(tmp_path)
     _import_two_buy_rows(db, tmp_path)

@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
@@ -7,13 +9,14 @@ from app.quote_adapters.akshare_adapter import AkShareQuoteAdapter
 from app.quote_adapters.base import QuoteAdapter
 from app.schemas.quotes import DailyQuoteItem, QuoteCacheClearResponse, SecurityChartResponse
 from app.schemas.securities import (
+    ClosedPositionSummary,
     SecurityItem,
     TradeDetail,
     TradeGroupDetail,
     TradeGroupSummary,
 )
 from app.services.quote_service import QuoteService, SecurityChart
-from app.services.security_service import SecurityService
+from app.services.security_service import SecurityService, SecuritySummary
 
 
 router = APIRouter(prefix="/securities", tags=["securities"])
@@ -29,33 +32,46 @@ def list_securities(
     type: str | None = Query(default=None),
     sort: str = "last_trade_date",
     order: str = "desc",
+    start_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
     db: Session = Depends(get_db),
 ) -> list[SecurityItem]:
+    start_date = _validate_start_date(start_date)
     securities = SecurityService(db).list_securities(
         query=query,
         security_type=type,
         sort=sort,
         order=order,
+        start_date=start_date,
     )
     return [_security_item(security) for security in securities]
 
 
 @router.get("/{code}", response_model=SecurityItem)
-def get_security(code: str, db: Session = Depends(get_db)) -> SecurityItem:
-    security = SecurityService(db).get_security(code)
+def get_security(
+    code: str,
+    start_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    db: Session = Depends(get_db),
+) -> SecurityItem:
+    start_date = _validate_start_date(start_date)
+    security = SecurityService(db).get_security_summary(code, start_date)
     if security is None:
         raise HTTPException(status_code=404, detail="证券不存在")
     return _security_item(security)
 
 
 @router.get("/{code}/trade-groups", response_model=list[TradeGroupSummary])
-def list_trade_groups(code: str, db: Session = Depends(get_db)) -> list[TradeGroupSummary]:
+def list_trade_groups(
+    code: str,
+    start_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    db: Session = Depends(get_db),
+) -> list[TradeGroupSummary]:
+    start_date = _validate_start_date(start_date)
     service = SecurityService(db)
-    if service.get_security(code) is None:
+    if service.get_security_summary(code, start_date) is None:
         raise HTTPException(status_code=404, detail="证券不存在")
     return [
         TradeGroupSummary(**group.__dict__)
-        for group in service.list_trade_groups(code)
+        for group in service.list_trade_groups(code, start_date)
     ]
 
 
@@ -64,14 +80,16 @@ def get_trade_group_detail(
     code: str,
     trade_date: str,
     side: str,
+    start_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
     db: Session = Depends(get_db),
 ) -> TradeGroupDetail:
+    start_date = _validate_start_date(start_date)
     service = SecurityService(db)
-    security = service.get_security(code)
+    security = service.get_security_summary(code, start_date)
     if security is None:
         raise HTTPException(status_code=404, detail="证券不存在")
 
-    result = service.get_trade_group_detail(code, trade_date, side)
+    result = service.get_trade_group_detail(code, trade_date, side, start_date)
     if result is None:
         raise HTTPException(status_code=404, detail="交易分组不存在")
 
@@ -86,10 +104,12 @@ def get_trade_group_detail(
 @router.get("/{code}/chart", response_model=SecurityChartResponse)
 def get_security_chart(
     code: str,
+    start_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
     db: Session = Depends(get_db),
     adapter: QuoteAdapter = Depends(get_quote_adapter),
 ) -> SecurityChartResponse:
-    chart = QuoteService(db, adapter=adapter).get_chart(code)
+    start_date = _validate_start_date(start_date)
+    chart = QuoteService(db, adapter=adapter).get_chart(code, start_date=start_date)
     if chart is None:
         raise HTTPException(status_code=404, detail="证券不存在")
     return _chart_response(chart)
@@ -98,10 +118,12 @@ def get_security_chart(
 @router.post("/{code}/quotes/retry", response_model=SecurityChartResponse)
 def retry_security_quotes(
     code: str,
+    start_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
     db: Session = Depends(get_db),
     adapter: QuoteAdapter = Depends(get_quote_adapter),
 ) -> SecurityChartResponse:
-    chart = QuoteService(db, adapter=adapter).retry_quotes(code)
+    start_date = _validate_start_date(start_date)
+    chart = QuoteService(db, adapter=adapter).retry_quotes(code, start_date=start_date)
     if chart is None:
         raise HTTPException(status_code=404, detail="证券不存在")
     return _chart_response(chart)
@@ -122,7 +144,7 @@ def clear_security_quote_cache(
     )
 
 
-def _security_item(security: Security) -> SecurityItem:
+def _security_item(security: Security | SecuritySummary) -> SecurityItem:
     return SecurityItem(
         code=security.code,
         name=security.name,
@@ -135,6 +157,16 @@ def _security_item(security: Security) -> SecurityItem:
         quote_error=security.quote_error,
         quote_fetched_until=security.quote_fetched_until,
     )
+
+
+def _validate_start_date(start_date: str | None) -> str | None:
+    if start_date is None:
+        return None
+    try:
+        datetime.strptime(start_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="起始日期不是有效日期") from exc
+    return start_date
 
 
 def _chart_response(chart: SecurityChart) -> SecurityChartResponse:
@@ -157,4 +189,9 @@ def _chart_response(chart: SecurityChart) -> SecurityChartResponse:
             for quote in chart.quotes
         ],
         markers=[TradeGroupSummary(**marker.__dict__) for marker in chart.markers],
+        closed_position=(
+            ClosedPositionSummary(**chart.closed_position.__dict__)
+            if chart.closed_position
+            else None
+        ),
     )

@@ -20,6 +20,7 @@ class TradeGroupSummary(BaseModel):
     count: int
     quantity: str
     amount: str
+    average_price: str | None
     cash_amount: str
     fees_total: str
 
@@ -41,3 +42,16 @@ class TradeGroupDetail(BaseModel):
     security: SecurityItem
     summary: TradeGroupSummary
     trades: list[TradeDetail]
+
+
+class ClosedPositionSummary(BaseModel):
+    buy_quantity: str
+    sell_quantity: str
+    buy_amount: str
+    sell_amount: str
+    gross_profit: str
+    fees_total: str
+    net_profit: str
+    profit_rate: str | None
+    estimated_commission: str | None
+    commission_rule: str | None
